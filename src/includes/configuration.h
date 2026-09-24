@@ -408,6 +408,12 @@ typedef enum
   VME_TYPE_COUNT                  /* keep this last */
 } VMETYPE;
 
+typedef enum
+{
+  XBUS_TYPE_NONE,                 /* 0xFC ISA / 0xFD VME32 windows: bus errors */
+  XBUS_TYPE_TRACE                 /* RAM-backed, all accesses traced (xbus.c) */
+} XBUSTYPE;
+
 typedef struct
 {
   int nCpuLevel;
@@ -425,6 +431,7 @@ typedef struct
   VMETYPE nVMEType;               /* VME card emulation (MegaSTE and TT only) */
   int nVMEBase;                   /* ATW800/2 ADDR jumper: A24 0xA00000 (closed) or 0xC00000 */
   int nVMEVram;                   /* ATW800/2 video memory window in MB: 2, or 4 (TT only) */
+  XBUSTYPE nXBusType;             /* 0xFC ISA / 0xFD VME32 windows (32 bit addressing only) */
 
   bool bCycleExactCpu;
   bool bCpuDataCache;

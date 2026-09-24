@@ -70,6 +70,7 @@ set(SOURCES
 	vme_atw800.c
 	wavFormat.c
 	xbios.c
+	xbus.c
 	ymFormat.c)
 
 if(CapsImage_FOUND)
