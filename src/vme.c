@@ -46,6 +46,7 @@ const char Vme_fileid[] = "Hatari vme.c";
 #include "vme.h"
 #include "vme_nova.h"
 #include "vme_atw800.h"
+#include "vme_lightning.h"
 
 
 #define VME_A24_SIZE	0x1000000		/* the A24 space: 16 MB */
@@ -152,7 +153,8 @@ static const struct
 bool	VME_IsAvailable ( void )
 {
 	return ( Config_IsMachineTT() || Config_IsMachineMegaSTE() )
-	       && ( ConfigureParams.System.nVMEType != VME_TYPE_NONE );
+	       && ( ConfigureParams.System.nVMEType != VME_TYPE_NONE
+	            || ConfigureParams.Usb.nUsbType == USB_TYPE_LIGHTNING );
 }
 
 
@@ -184,6 +186,9 @@ void	VME_Init ( void )
 	if ( !VME_IsAvailable() )
 		return;
 
+	/* the USB card first: the trace card would answer for it */
+	if ( ConfigureParams.Usb.nUsbType == USB_TYPE_LIGHTNING )
+		VME_AddCard ( Lightning_Init () );
 	for ( i = 0; i < ARRAY_SIZE ( VmeCardTypes ); i++ )
 		if ( VmeCardTypes[ i ].type == ConfigureParams.System.nVMEType )
 			VME_AddCard ( VmeCardTypes[ i ].Init () );

@@ -62,12 +62,17 @@ set(SOURCES
 	str.c
 	t425.c
 	tos.c
+	usb_dev.c
+	usb_hid.c
+	usb_isp1160.c
+	usb_storage.c
 	vdi.c
 	video.c
 	video_et4000.c
 	vme.c
 	vme_nova.c
 	vme_atw800.c
+	vme_lightning.c
 	wavFormat.c
 	xbios.c
 	xbus.c
