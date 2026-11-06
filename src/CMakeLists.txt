@@ -63,6 +63,7 @@ set(SOURCES
 	tos.c
 	vdi.c
 	video.c
+	vme.c
 	wavFormat.c
 	xbios.c
 	ymFormat.c)

@@ -176,6 +176,12 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	if (current->Midi.bEnableMidi != changed->Midi.bEnableMidi)
 		return true;
 
+	/* Did change the VME card, on a machine with a VME bus? */
+	if ((changed->System.nMachineType == MACHINE_MEGA_STE
+	     || changed->System.nMachineType == MACHINE_TT)
+	    && changed->System.nVMEType != current->System.nVMEType)
+		return true;
+
 	return false;
 }
 

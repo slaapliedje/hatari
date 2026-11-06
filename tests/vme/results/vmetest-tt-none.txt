@@ -1,0 +1,16 @@
+TT VME windows
+A24 start fe000000.b read: bus error, write: bus error
+A24 start fe000002.w read: bus error, write: bus error
+A24 start fe000004.l read: bus error, write: bus error
+A24 end   fefefff8.b read: bus error, write: bus error
+A24 end   fefefffa.w read: bus error, write: bus error
+A24 end   fefefffc.l read: bus error, write: bus error
+A16 start feff0000.b read: bus error, write: bus error
+A16 start feff0002.w read: bus error, write: bus error
+A16 start feff0004.l read: bus error, write: bus error
+A16 end   fefffff8.b read: bus error, write: bus error
+A16 end   fefffffa.w read: bus error, write: bus error
+A16 end   fefffffc.l read: bus error, write: bus error
+A24 fe000010 and A16 feff0010: bus error
+odd     fe000021: bus error
+across  fefefffe.l: bus error

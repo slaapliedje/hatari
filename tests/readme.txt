@@ -112,5 +112,9 @@ tosboot/
 unit/
 - Few unit tests for file.c functionality
 
+vme/
+- "make test" tests for the VME bus windows of the MegaSTE and TT,
+  without a card and with "--vme trace"
+
 xbios/
 - "make test" tests for Hatari --bios-intercept facilities

@@ -1,0 +1,27 @@
+# A GCC makefile for the VME tester
+#
+# Building:
+#	make -f Makefile.gcc CC=m68k-atari-mint-gcc
+
+NAME = vmetest.tos
+
+CC ?= gcc
+CFLAGS ?= -Wall -O2 -m68000 -fno-builtin
+LDFLAGS ?= -s -nostdlib
+
+OBS = vmeasm.o vmetest.o
+
+all: $(NAME)
+
+$(NAME): $(OBS)
+	$(CC) $(LDFLAGS) $(OBS) -o $@
+
+vmetest.o: vmetest.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+vmeasm.o: vmeasm.s
+	$(CC) $(CFLAGS) -c $< -o $@
+
+veryclean:
+	$(RM) $(OBS) *~ *.bak
+	$(RM) $(NAME)

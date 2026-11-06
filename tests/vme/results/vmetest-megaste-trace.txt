@@ -1,0 +1,14 @@
+MegaSTE VME windows
+A24 start 00a00000.b read 00, read back 5a
+A24 start 00a00002.w read 0000, read back a512
+A24 start 00a00004.l read 00000000, read back 3c96c33c
+A24 end   00defff8.b read 00, read back 5a
+A24 end   00defffa.w read 0000, read back a512
+A24 end   00defffc.l read 00000000, read back 3c96c33c
+A16 start 00df0000.b read 00, read back 5a
+A16 start 00df0002.w read 0000, read back a512
+A16 start 00df0004.l read 00000000, read back 3c96c33c
+A16 end   00dffff8.b read 00, read back 5a
+A16 end   00dffffa.w read 0000, read back a512
+A16 end   00dffffc.l read 00000000, read back 3c96c33c
+A24 00a00010 and A16 00df0010: apart

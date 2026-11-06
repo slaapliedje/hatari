@@ -588,6 +588,7 @@ static const struct Config_Tag configs_System[] =
 	{ "bSoftFloatFPU", Bool_Tag, &ConfigureParams.System.bSoftFloatFPU },
 	{ "bMMU", Bool_Tag, &ConfigureParams.System.bMMU },
 	{ "VideoTiming", Int_Tag, &ConfigureParams.System.VideoTimingMode },
+	{ "nVMEType", Int_Tag, &ConfigureParams.System.nVMEType },
 	{ NULL , Error_Tag, NULL }
 };
 
@@ -857,6 +858,7 @@ void Configuration_SetDefault(void)
 	ConfigureParams.System.bCpuDataCache = true;
 	ConfigureParams.System.bCycleExactCpu = true;
 	ConfigureParams.System.VideoTimingMode = VIDEO_TIMING_MODE_WS3;
+	ConfigureParams.System.nVMEType = VME_TYPE_NONE;
 	ConfigureParams.System.bCompatibleCpu = true;
 	ConfigureParams.System.bBlitter = false;
 	ConfigureParams.System.bPatchTimerD = false;
@@ -913,6 +915,15 @@ void Configuration_Apply(bool bReset)
 	if (ConfigureParams.Screen.nFrameSkips < AUTO_FRAMESKIP_LIMIT)
 	{
 		nFrameSkips = ConfigureParams.Screen.nFrameSkips;
+	}
+
+	/* A VME card this version does not have (from a newer configuration) */
+	if (ConfigureParams.System.nVMEType < VME_TYPE_NONE
+	    || ConfigureParams.System.nVMEType >= VME_TYPE_COUNT)
+	{
+		Log_Printf(LOG_WARN, "Unknown VME card type %d, using none\n",
+			   ConfigureParams.System.nVMEType);
+		ConfigureParams.System.nVMEType = VME_TYPE_NONE;
 	}
 
 	/* Check/convert ST RAM size in KB */
@@ -1277,6 +1288,7 @@ void Configuration_MemorySnapShot_Capture(bool bSave)
 	MemorySnapShot_Store(&ConfigureParams.System.n_FPUType, sizeof(ConfigureParams.System.n_FPUType));
 	MemorySnapShot_Store(&ConfigureParams.System.bCompatibleFPU, sizeof(ConfigureParams.System.bCompatibleFPU));
 	MemorySnapShot_Store(&ConfigureParams.System.bMMU, sizeof(ConfigureParams.System.bMMU));
+	MemorySnapShot_Store(&ConfigureParams.System.nVMEType, sizeof(ConfigureParams.System.nVMEType));
 
 	MemorySnapShot_Store(&MachineClocks,sizeof(MachineClocks));
 

@@ -1,0 +1,14 @@
+MegaSTE VME windows
+A24 start 00a00000.b read: bus error, write: bus error
+A24 start 00a00002.w read: bus error, write: bus error
+A24 start 00a00004.l read: bus error, write: bus error
+A24 end   00defff8.b read: bus error, write: bus error
+A24 end   00defffa.w read: bus error, write: bus error
+A24 end   00defffc.l read: bus error, write: bus error
+A16 start 00df0000.b read: bus error, write: bus error
+A16 start 00df0002.w read: bus error, write: bus error
+A16 start 00df0004.l read: bus error, write: bus error
+A16 end   00dffff8.b read: bus error, write: bus error
+A16 end   00dffffa.w read: bus error, write: bus error
+A16 end   00dffffc.l read: bus error, write: bus error
+A24 00a00010 and A16 00df0010: bus error

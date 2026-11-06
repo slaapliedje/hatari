@@ -43,6 +43,7 @@
 #include "statusbar.h"
 #include "vdi.h"
 #include "video.h"
+#include "vme.h"
 #include "falcon/videl.h"
 
 #define DEBUG 0
@@ -405,6 +406,20 @@ void ConvST_SetFullUpdate(void)
  */
 void ConvST_Refresh(bool force_flip)
 {
+	static bool bVmeScreen;
+
+	if (VME_Render())
+	{
+		/* a VME graphics card shows its own screen */
+		bVmeScreen = true;
+		return;
+	}
+	if (bVmeScreen)
+	{
+		/* the card's screen is gone: back to the machine's own size */
+		bVmeScreen = false;
+		ConvST_ChangeResolution(true);
+	}
 	if (bUseVDIRes)
 	{
 		ConvGen_Draw(VideoBase, VDIWidth, VDIHeight, VDIPlanes,

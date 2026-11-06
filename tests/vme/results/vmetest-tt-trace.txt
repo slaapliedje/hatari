@@ -1,0 +1,16 @@
+TT VME windows
+A24 start fe000000.b read 00, read back 5a
+A24 start fe000002.w read 0000, read back a512
+A24 start fe000004.l read 00000000, read back 3c96c33c
+A24 end   fefefff8.b read 00, read back 5a
+A24 end   fefefffa.w read 0000, read back a512
+A24 end   fefefffc.l read 00000000, read back 3c96c33c
+A16 start feff0000.b read 00, read back 5a
+A16 start feff0002.w read 0000, read back a512
+A16 start feff0004.l read 00000000, read back 3c96c33c
+A16 end   fefffff8.b read 00, read back 5a
+A16 end   fefffffa.w read 0000, read back a512
+A16 end   fefffffc.l read 00000000, read back 3c96c33c
+A24 fe000010 and A16 feff0010: apart
+odd     fe000021.w + .l, bytes a5 12 3c 96 c3 3c
+across  fefefffe.l, words 1122 3344
