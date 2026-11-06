@@ -1,0 +1,22 @@
+ATW800/2 in a TT
+CPLD version: 4
+id at bff218: 2063706d (the card)
+id at dff218: 2063706d (the card)
+A24 9fffff: bus error
+A24 bfffff: answers
+A24 c00000: answers
+A24 dfffff: answers
+A24 e00000: bus error
+A24 dffad8: answers
+info block: "V0205 build 20251025 (c) cpm 202"
+video memory: 01234567 89abcdef
+LUT 1: f81f
+VTG 4 after writing 640: 0000
+2D engine status: 0000
+copy up:    00 01 02 03 04 05 06 07 00
+copy down:  00 01 02 03 04 05 06 07 00
+fill 60:    3c 3d 3e 3f 20 21 22 23
+fill 92:    3c 3d 3e 3f 20 21 22 23 00
+3 rows:     00 01 02 03 00
+            00 01 02 03 00
+VTG 15 = 3, id at the top of 4 MB: 2063706d

@@ -114,7 +114,8 @@ unit/
 
 vme/
 - "make test" tests for the VME bus windows of the MegaSTE and TT,
-  without a card and with "--vme trace", and for the Nova/ET4000 card
+  without a card and with "--vme trace", and for the Nova/ET4000 and
+  ATW800/2 cards
 
 xbios/
 - "make test" tests for Hatari --bios-intercept facilities

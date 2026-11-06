@@ -206,7 +206,7 @@ common to all (FDC, IKBD, MFP, MIDI, PSG, RS-232...).</p>
     <tr>
       <td class="hwfeat">VME bus</td>
       <td></td><td></td><td></td><td>X</td><td>X</td><td></td>
-      <td class="hwnote">SCU registers are emulated. A Nova/ET4000 graphics card can be emulated with &quot;--vme et4000&quot;</td>
+      <td class="hwnote">SCU registers are emulated. Nova/ET4000 and ATW800/2 graphics cards can be emulated with &quot;--vme et4000&quot; and &quot;--vme atw800&quot;</td>
     </tr>
   </tbody>
   <tfoot>
@@ -1060,7 +1060,7 @@ megaste, tt or falcon)</p>
 &lt;bool&gt;</p>
 <p class="paramdesc">Enable blitter emulation (ST only)</p>
 <p class="parameter">--vme &lt;x&gt;</p>
-<p class="paramdesc">VME expansion card emulation (x = none, trace or et4000,
+<p class="paramdesc">VME expansion card emulation (x = none, trace, et4000 or atw800,
 MegaSTE/TT only). With &quot;none&quot; the VME bus address windows return
 bus errors as on a machine without a card. With &quot;trace&quot; the windows
 are backed by RAM and every access can be logged with the &quot;vme&quot;
@@ -1069,6 +1069,16 @@ to reach. With &quot;et4000&quot; a Nova/ET4000 graphics card is emulated
 (ISA registers at A24 0xDC0000, 1 MB linear video memory at A24 0xC00000);
 once a Nova driver (or EmuTOS's built-in Nova support) initialises the card,
 the Hatari window shows the card output instead of the internal video.</p>
+With &quot;atw800&quot; an ATW800/2 graphics card is emulated;
+once a driver turns its video on, the Hatari window shows the card output
+instead of the internal video.</p>
+<p class="parameter">--vme-base &lt;addr&gt;</p>
+<p class="paramdesc">The ATW800/2's A24 address, its ADDR jumper:
+0xA00000 (closed, the default) or 0xC00000 (open, how the card ships).</p>
+<p class="parameter">--vme-vram &lt;int&gt;</p>
+<p class="paramdesc">The ATW800/2's video memory window in MB, 2 (the
+default) or 4 (both A0 and A1 jumpers closed, TT only, with the card at
+0xA00000).</p>
 <p class="parameter">--rtc-year &lt;int&gt;</p>
 <p class="paramdesc">With the default value 0, RTC date and time are
 taken from the host. If application does not handle current dates,
@@ -1438,6 +1448,11 @@ changes that you have made.
  logs what a driver does there.  &quot;Nova/ET4000&quot; is a graphics card:
  once a driver, or EmuTOS's built-in Nova support, initialises it, the
  Hatari window shows the card output instead of the internal video.
+ &quot;ATW800/2&quot; is a graphics card:
+ once a driver turns its video on, the Hatari window shows the card output
+ instead of the internal video.  Its jumpers are &quot;--vme-base&quot; and
+ &quot;--vme-vram&quot; on the command line, or nVMEBase and nVMEVram in the
+ configuration file.
 </p>
 <p>
  <em>NOTE:</em> The emulated Atari system is very very sensitive to all of

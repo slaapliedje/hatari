@@ -200,6 +200,8 @@ typedef enum {
 	OPT_BLITTER,
 	OPT_DSP,
 	OPT_VME,
+	OPT_VMEBASE,
+	OPT_VMEVRAM,
 	OPT_RTC_YEAR,
 	OPT_TIMERD,
 	OPT_FASTBOOT,
@@ -502,7 +504,11 @@ static const opt_t HatariOptions[] = {
 	{ OPT_DSP,       NULL, "--dsp",
 	  "<x>", "DSP emulation (x = none/dummy/emu, Falcon only)" },
 	{ OPT_VME,       NULL, "--vme",
-	  "<x>", "VME card emulation (x = none/trace/et4000, MegaSTE/TT only)" },
+	  "<x>", "VME card emulation (x = none/trace/et4000/atw800, MegaSTE/TT only)" },
+	{ OPT_VMEBASE,   NULL, "--vme-base",
+	  "<addr>", "ATW800/2 A24 address (ADDR jumper: 0xA00000 closed, 0xC00000 open)" },
+	{ OPT_VMEVRAM,   NULL, "--vme-vram",
+	  "<int>", "ATW800/2 video memory window in MB (2, or 4 on a TT)" },
 	{ OPT_RTC_YEAR,   NULL, "--rtc-year",
 	  "<int>", "Set initial year for RTC (0/1980-2079, 0=use host)" },
 	{ OPT_TIMERD,    NULL, "--timer-d",
@@ -2180,6 +2186,7 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 				{"off",    VME_TYPE_NONE},
 				{"trace",  VME_TYPE_TRACE},
 				{"et4000", VME_TYPE_ET4000},
+				{"atw800", VME_TYPE_ATW800},
 			};
 			if (!Opt_SetKeyVal(arg, keyval, ARRAY_SIZE(keyval), &val))
 			{
@@ -2189,6 +2196,23 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 			bLoadAutoSave = false;
 			break;
 		}
+
+		case OPT_VMEBASE:
+			val = strtol(arg, NULL, 0);
+			if (val != 0xA00000 && val != 0xC00000)
+				return Opt_ShowError(OPT_VMEBASE, arg, "The ATW800/2 is at 0xA00000 or 0xC00000");
+			ConfigureParams.System.nVMEBase = val;
+			bLoadAutoSave = false;
+			break;
+
+		case OPT_VMEVRAM:
+			if (!Opt_Int(arg, OPT_VMEVRAM, &val, 2, 4, 0))
+				return false;
+			if (val == 3)
+				return Opt_ShowError(OPT_VMEVRAM, arg, "The ATW800/2 window is 2 or 4 MB");
+			ConfigureParams.System.nVMEVram = val;
+			bLoadAutoSave = false;
+			break;
 
 		case OPT_RTC_YEAR:
 			if (!Opt_Int(arg, OPT_RTC_YEAR, &val, 0, 2079, 0))

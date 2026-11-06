@@ -1,7 +1,7 @@
 #!/bin/sh
 
 if [ $# -lt 4 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
-	echo "Usage: $0 <hatari> <test> <machine> <vme card> ..."
+	echo "Usage: $0 <hatari> <test> <machine> <vme card> [<variant>] [hatari options]"
 	exit 1;
 fi
 
@@ -16,6 +16,12 @@ test=$1
 machine=$2
 card=$3
 shift 3
+# a variant name tells results of other card settings apart
+variant=""
+case "$1" in
+	""|-*) ;;
+	*) variant="-$1"; shift ;;
+esac
 basedir=$(dirname "$0")
 testdir=$(mktemp -d)
 
@@ -40,7 +46,7 @@ if [ $exitstat -ne 0 ]; then
 fi
 
 # the program writes TOS line ends (CR LF), the results are plain text
-expected="$basedir/results/$test-$machine-$card.txt"
+expected="$basedir/results/$test-$machine-$card$variant.txt"
 tr -d '\r' < "$testdir/$(echo "$test" | tr a-z A-Z).TXT" > "$testdir/output.txt"
 if ! diff -q "$expected" "$testdir/output.txt"; then
 	echo "Test FAILED, output differs:"

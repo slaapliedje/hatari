@@ -536,7 +536,8 @@ Enable blitter emulation (ST only)
 Falcon DSP emulation (x = none, dummy or emu, Falcon only)
 .TP
 .B \-\-vme <x>
-VME expansion card emulation (x = none, trace or et4000, MegaSTE/TT
+VME expansion card emulation (x = none, trace, et4000 or atw800,
+MegaSTE/TT
 only).  With "none" the VME bus address windows return bus errors as on
 a machine without a card.  With "trace" the windows are backed by RAM
 and every access can be logged with the "vme" trace flag (see
@@ -545,7 +546,24 @@ VME card driver expects to reach.  With "et4000" a Nova/ET4000 graphics
 card is emulated (ISA registers at A24 0xDC0000, 1 MB linear video
 memory at A24 0xC00000); once a Nova driver (or EmuTOS's built-in Nova
 support) initialises the card, the Hatari window shows the card output
-instead of the internal video.
+instead of the internal video.  With "atw800" an ATW800/2 "Seurat"
+FPGA graphics card is emulated (video memory, RGB565 LUT, video timing
+generator and 2D engine at the top of its video memory window; see
+"\-\-vme\-base" and "\-\-vme\-vram"); once a driver turns its
+video on, the Hatari window shows the card output instead of the
+internal video.  Its transputer links answer "nothing connected".
+.TP
+.B \-\-vme\-base <addr>
+The ATW800/2's A24 address, its ADDR jumper: 0xA00000 (closed, the
+default) or 0xC00000 (open, how the card ships).  On a TT the card is
+then at 0xFEA00000 or 0xFEC00000.
+.TP
+.B \-\-vme\-vram <int>
+The ATW800/2's video memory window in MB, 2 (the default) or 4.  4 is
+the card with both A0 and A1 jumpers closed, which only a TT can use,
+with the card at 0xA00000.  It starts in a 2 MB layout with the upper
+half mirroring the lower, until the driver writes 3 to the memory
+register, as a driver does when it finds the 4 MB card.
 .TP
 .B \-\-rtc\-year <int>
 With the default value 0, RTC date and time are taken from the host.

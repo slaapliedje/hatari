@@ -589,6 +589,8 @@ static const struct Config_Tag configs_System[] =
 	{ "bMMU", Bool_Tag, &ConfigureParams.System.bMMU },
 	{ "VideoTiming", Int_Tag, &ConfigureParams.System.VideoTimingMode },
 	{ "nVMEType", Int_Tag, &ConfigureParams.System.nVMEType },
+	{ "nVMEBase", Int_Tag, &ConfigureParams.System.nVMEBase },
+	{ "nVMEVram", Int_Tag, &ConfigureParams.System.nVMEVram },
 	{ NULL , Error_Tag, NULL }
 };
 
@@ -859,6 +861,8 @@ void Configuration_SetDefault(void)
 	ConfigureParams.System.bCycleExactCpu = true;
 	ConfigureParams.System.VideoTimingMode = VIDEO_TIMING_MODE_WS3;
 	ConfigureParams.System.nVMEType = VME_TYPE_NONE;
+	ConfigureParams.System.nVMEBase = 0xA00000;
+	ConfigureParams.System.nVMEVram = 2;
 	ConfigureParams.System.bCompatibleCpu = true;
 	ConfigureParams.System.bBlitter = false;
 	ConfigureParams.System.bPatchTimerD = false;
@@ -925,6 +929,13 @@ void Configuration_Apply(bool bReset)
 			   ConfigureParams.System.nVMEType);
 		ConfigureParams.System.nVMEType = VME_TYPE_NONE;
 	}
+
+	/* The ATW800/2's jumpers have two settings each */
+	if (ConfigureParams.System.nVMEBase != 0xA00000
+	    && ConfigureParams.System.nVMEBase != 0xC00000)
+		ConfigureParams.System.nVMEBase = 0xA00000;
+	if (ConfigureParams.System.nVMEVram != 2 && ConfigureParams.System.nVMEVram != 4)
+		ConfigureParams.System.nVMEVram = 2;
 
 	/* Check/convert ST RAM size in KB */
 	size = STMemory_RAM_Validate_Size_KB ( ConfigureParams.Memory.STRamSize_KB );
@@ -1289,6 +1300,8 @@ void Configuration_MemorySnapShot_Capture(bool bSave)
 	MemorySnapShot_Store(&ConfigureParams.System.bCompatibleFPU, sizeof(ConfigureParams.System.bCompatibleFPU));
 	MemorySnapShot_Store(&ConfigureParams.System.bMMU, sizeof(ConfigureParams.System.bMMU));
 	MemorySnapShot_Store(&ConfigureParams.System.nVMEType, sizeof(ConfigureParams.System.nVMEType));
+	MemorySnapShot_Store(&ConfigureParams.System.nVMEBase, sizeof(ConfigureParams.System.nVMEBase));
+	MemorySnapShot_Store(&ConfigureParams.System.nVMEVram, sizeof(ConfigureParams.System.nVMEVram));
 
 	MemorySnapShot_Store(&MachineClocks,sizeof(MachineClocks));
 

@@ -3,13 +3,13 @@
 # Building:
 #	make -f Makefile.gcc CC=m68k-atari-mint-gcc
 
-NAMES = vmetest.tos novatest.tos
+NAMES = vmetest.tos novatest.tos atwtest.tos atwshow.tos
 
 CC ?= gcc
 CFLAGS ?= -Wall -O2 -m68000 -fno-builtin
 LDFLAGS ?= -s -nostdlib
 
-OBS = vmeasm.o vmetest.o novatest.o
+OBS = vmeasm.o vblasm.o vmetest.o novatest.o atwtest.o atwshow.o
 
 all: $(NAMES)
 
@@ -19,13 +19,28 @@ vmetest.tos: vmeasm.o vmetest.o
 novatest.tos: vmeasm.o novatest.o
 	$(CC) $(LDFLAGS) $^ -o $@
 
+atwtest.tos: vmeasm.o atwtest.o
+	$(CC) $(LDFLAGS) $^ -o $@
+
+atwshow.tos: vmeasm.o vblasm.o atwshow.o
+	$(CC) $(LDFLAGS) $^ -o $@
+
+atwshow.o: atwshow.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
 novatest.o: novatest.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+atwtest.o: atwtest.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 vmetest.o: vmetest.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 vmeasm.o: vmeasm.s
+	$(CC) $(CFLAGS) -c $< -o $@
+
+vblasm.o: vblasm.s
 	$(CC) $(CFLAGS) -c $< -o $@
 
 veryclean:

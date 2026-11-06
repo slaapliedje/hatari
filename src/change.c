@@ -176,10 +176,14 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	if (current->Midi.bEnableMidi != changed->Midi.bEnableMidi)
 		return true;
 
-	/* Did change the VME card, on a machine with a VME bus? */
+	/* Did change the VME card, or the ATW800/2's jumpers, on a machine
+	 * with a VME bus? */
 	if ((changed->System.nMachineType == MACHINE_MEGA_STE
 	     || changed->System.nMachineType == MACHINE_TT)
-	    && changed->System.nVMEType != current->System.nVMEType)
+	    && (changed->System.nVMEType != current->System.nVMEType
+	        || (changed->System.nVMEType == VME_TYPE_ATW800
+	            && (changed->System.nVMEBase != current->System.nVMEBase
+	                || changed->System.nVMEVram != current->System.nVMEVram))))
 		return true;
 
 	return false;

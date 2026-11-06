@@ -404,6 +404,7 @@ typedef enum
   VME_TYPE_NONE,                  /* VME windows return bus errors */
   VME_TYPE_TRACE,                 /* RAM-backed VME windows, all accesses traced */
   VME_TYPE_ET4000,                /* Nova/ET4000 graphics card */
+  VME_TYPE_ATW800,                /* ATW800/2 graphics card */
   VME_TYPE_COUNT                  /* keep this last */
 } VMETYPE;
 
@@ -422,6 +423,8 @@ typedef struct
   bool bAddressSpace24;           /* true if using a 24-bit address bus */
   VIDEOTIMINGMODE VideoTimingMode;
   VMETYPE nVMEType;               /* VME card emulation (MegaSTE and TT only) */
+  int nVMEBase;                   /* ATW800/2 ADDR jumper: A24 0xA00000 (closed) or 0xC00000 */
+  int nVMEVram;                   /* ATW800/2 video memory window in MB: 2, or 4 (TT only) */
 
   bool bCycleExactCpu;
   bool bCpuDataCache;

@@ -45,6 +45,7 @@ const char Vme_fileid[] = "Hatari vme.c";
 #include "stMemory.h"
 #include "vme.h"
 #include "vme_nova.h"
+#include "vme_atw800.h"
 
 
 #define VME_A24_SIZE	0x1000000		/* the A24 space: 16 MB */
@@ -141,6 +142,7 @@ static const struct
 {
 	{ VME_TYPE_TRACE, VME_Trace_Init },
 	{ VME_TYPE_ET4000, Nova_Init },
+	{ VME_TYPE_ATW800, ATW800_Init },
 };
 
 
