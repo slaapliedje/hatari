@@ -248,7 +248,7 @@ other_opts="
 --ide-swap|off|--ide-swap|0=on|--ide-swap|1=auto|\
 --fpu|68881|--fpu|68882|--fpu|internal|--cpulevel|3|\
 --machine|st|--machine|megaste|--machine|tt|--machine|falcon|--dsp|dummy|\
---vme|trace|--vme|none|\
+--vme|trace|--vme|et4000|--vme|none|\
 --sound|50066|--sound-buffer-size|100|--ym-mixing|model|\
 --sound|6000|--sound-buffer-size|0|--ym-mixing|table|--sound|off|\
 --debug-except|all|--debug-except|bus,chk,dsp|--debug-except|none|\

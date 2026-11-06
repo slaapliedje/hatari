@@ -63,7 +63,9 @@ set(SOURCES
 	tos.c
 	vdi.c
 	video.c
+	video_et4000.c
 	vme.c
+	vme_nova.c
 	wavFormat.c
 	xbios.c
 	ymFormat.c)

@@ -1,0 +1,31 @@
+Nova in a MegaSTE
+A24 a00000: bus error
+A24 bfffff: bus error
+A24 c00000: answers
+A24 cfffff: answers
+A24 d00000: bus error
+A24 dbffff: bus error
+A24 dc0000: answers
+A24 dcffff: answers
+A24 dd0000: bus error
+A16 0000: bus error
+A16 ffff: bus error
+port 3c3: wrote 01, read 3c3 01
+port 3c2: wrote 63, read 3cc 63
+sequencer 02: wrote 0f, read 0f
+sequencer 04: wrote 0e, read 0e
+graphics 05: wrote 40, read 40
+graphics 06: wrote 05, read 05
+graphics 08: wrote ff, read ff
+CRTC 13: wrote 50, read 50
+CRTC 36: wrote 10, read 10
+port 3cd: wrote 00, read 3cd 00
+DAC 10: wrote 3f 20 01, read 3f 20 01
+video memory 00000.b: wrote 11, read 11
+video memory 00001.b: wrote 22, read 22
+video memory 00002.b: wrote 33, read 33
+video memory 00003.b: wrote 44, read 44
+video memory 00010.w: wrote a5c3, read a5c3
+video memory 00020.l: wrote 01234567, read 01234567
+video memory ffffc.l: wrote 89abcdef, read 89abcdef
+video memory fffff.b: wrote 5a, read 5a
