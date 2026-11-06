@@ -11,5 +11,6 @@
 #include "vme.h"
 
 extern const VME_CARD *ATW800_Init(void);
+extern void ATW800_T425_InterruptHandler(void);
 
 #endif /* HATARI_VME_ATW800_H */

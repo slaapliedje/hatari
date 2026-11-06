@@ -60,6 +60,7 @@ set(SOURCES
 	spec512.c
 	stMemory.c
 	str.c
+	t425.c
 	tos.c
 	vdi.c
 	video.c
