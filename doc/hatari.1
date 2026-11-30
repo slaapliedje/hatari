@@ -330,6 +330,18 @@ Set joystick type (none/keys/real) for given port
 .B \-\-printer <file>
 Enable printer support and write data to <file>
 .TP
+.B \-\-slm <id>
+Emulate an Atari SLM laser printer (SLM804) on ACSI <id> (0\-7, \-1 = none),
+for drivers that print over the ACSI bus, such as GDOS SLM.SYS.
+Not on the Falcon, which has no ACSI bus
+.TP
+.B \-\-slm\-out <file>
+Write each SLM page to <file>\-NNN.pbm, or add it to <file> as 300 dpi PCL
+raster when <file> ends in .pcl
+.TP
+.B \-\-slm\-page <W>x<H>
+SLM page size in dots (default 2400x3300: 8 x 11 inches at 300 dpi)
+.TP
 .B \-\-midi <bool>
 Whether to enable MIDI device support
 (when Hatari is built with PortMidi support)

@@ -58,6 +58,7 @@ const char CycInt_fileid[] = "Hatari cycInt.c";
 #include "crossbar.h"
 #include "fdc.h"
 #include "hdc.h"
+#include "slm.h"
 #include "ikbd.h"
 #include "cycles.h"
 #include "cycInt.h"
@@ -114,6 +115,7 @@ static void (* const pIntHandlerFunctions[MAX_INTERRUPTS])(void) =
 	SCC_InterruptHandler_TX_RX_B,
 	SCC_InterruptHandler_RX_B,
 	HDC_ACSI_InterruptHandler_Update,
+	Slm_InterruptHandler,
 	MC146818_InterruptHandler_PeriodicTimer,
 	ATW800_T425_InterruptHandler
 };

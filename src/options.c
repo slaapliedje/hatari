@@ -139,6 +139,9 @@ typedef enum {
 	OPT_JOYSTICK4,
 	OPT_JOYSTICK5,
 	OPT_PRINTER,
+	OPT_SLM,
+	OPT_SLMOUT,
+	OPT_SLMPAGE,
 #ifdef HAVE_PORTMIDI
 	OPT_MIDI,
 #else
@@ -392,6 +395,12 @@ static const opt_t HatariOptions[] = {
 	  "<type>", "Set joystick type (none/keys/real) for given port" },
 	{ OPT_PRINTER,   NULL, "--printer",
 	  "<file>", "Enable printer support and write data to <file>" },
+	{ OPT_SLM,   NULL, "--slm",
+	  "<id>", "SLM laser printer on ACSI <id> (0-7, -1 = none)" },
+	{ OPT_SLMOUT,   NULL, "--slm-out",
+	  "<file>", "SLM pages to <file>-NNN.pbm, or added to <file> if it ends in .pcl" },
+	{ OPT_SLMPAGE,   NULL, "--slm-page",
+	  "<WxH>", "SLM page size in dots (default 2400x3300)" },
 #ifdef HAVE_PORTMIDI
 	{ OPT_MIDI,   NULL, "--midi",
 	  "<bool>", "Whether to use MIDI (with PortMidi devices)" },
@@ -1656,6 +1665,30 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 					arg, sizeof(ConfigureParams.Printer.szPrintToFileName),
 					&ConfigureParams.Printer.bEnablePrinting);
 			break;
+
+		case OPT_SLM:
+			val = atoi(arg);
+			if (val < -1 || val > 7)
+				return Opt_ShowError(OPT_SLM, arg, "Invalid ACSI ID");
+			ConfigureParams.Printer.bSlm = (val >= 0);
+			if (val >= 0)
+				ConfigureParams.Printer.nSlmAcsiId = val;
+			break;
+
+		case OPT_SLMOUT:
+			ok = Opt_StrCpy(OPT_SLMOUT, CHECK_NONE, ConfigureParams.Printer.szSlmOutPrefix,
+					arg, sizeof(ConfigureParams.Printer.szSlmOutPrefix), NULL);
+			break;
+
+		case OPT_SLMPAGE:
+		{
+			int w, h;
+			if (sscanf(arg, "%dx%d", &w, &h) != 2 || w < 32 || w > 2400 || h < 4 || h > 8000)
+				return Opt_ShowError(OPT_SLMPAGE, arg, "Invalid page size");
+			ConfigureParams.Printer.nSlmWidth = w;
+			ConfigureParams.Printer.nSlmLines = h;
+			break;
+		}
 
 #ifdef HAVE_PORTMIDI
 		case OPT_MIDI:

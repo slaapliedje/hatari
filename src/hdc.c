@@ -27,6 +27,7 @@ const char HDC_fileid[] = "Hatari hdc.c";
 #include "memorySnapShot.h"
 #include "mfp.h"
 #include "ncr5380.h"
+#include "slm.h"
 #include "stMemory.h"
 #include "tos.h"
 #include "statusbar.h"
@@ -1041,6 +1042,8 @@ bool HDC_Init(void)
 	}
 	/* set total number of partitions */
 	nNumDrives += nAcsiPartitions;
+
+	Slm_Init();
 	return bAcsiEmuOn;
 }
 
@@ -1060,6 +1063,7 @@ void HDC_UnInit(void)
 	}
 	free(AcsiBus.buffer);
 	AcsiBus.buffer = NULL;
+	Slm_UnInit();
 
 	nNumDrives -= nAcsiPartitions;
 	nAcsiPartitions = 0;
@@ -1076,6 +1080,7 @@ void HDC_UnInit(void)
 void HDC_Reset ( bool bCold )
 {
 	HDC_Set_Line_IRQ_MFP ( HDC_IRQ_OFF );
+	Slm_Reset();
 }
 
 
@@ -1276,10 +1281,21 @@ static void Acsi_DmaTransfer(void)
 		MegaSTE_Cache_Flush ();
 }
 
+/* The SLM laser printer is the selected ACSI target */
+static bool bSlmSelected;
+
 static void Acsi_WriteCommandByte(int addr, uint8_t byte)
 {
 	/* Clear IRQ initially (will be set again if byte has been accepted) */
 	HDC_Set_Line_IRQ_MFP ( HDC_IRQ_OFF );
+
+	if ((addr & 2) == 0 && AcsiBus.byteCount != 1)
+		bSlmSelected = Slm_IsId((byte & 0xE0) >> 5);
+	if (bSlmSelected)
+	{
+		Slm_WriteCommandByte(addr, byte);
+		return;
+	}
 
 	/* When the A1 pin is pushed to 0, we want to start a new command.
 	 * We ignore the pin for the second byte in the packet since this
@@ -1329,7 +1345,7 @@ void HDC_WriteCommandByte(int addr, uint8_t byte)
 
 	if (Config_IsMachineFalcon())
 		Ncr5380_WriteByte(addr, byte);
-	else if (bAcsiEmuOn)
+	else if (bAcsiEmuOn || Slm_Enabled())
 		Acsi_WriteCommandByte(addr, byte);
 }
 
@@ -1341,6 +1357,8 @@ short int HDC_ReadCommandByte(int addr)
 	uint16_t ret;
 	if (Config_IsMachineFalcon())
 		ret = Ncr5380_ReadByte(addr);
+	else if (bSlmSelected)
+		ret = Slm_ReadCommandByte();
 	else
 		ret = AcsiBus.status;		/* ACSI status */
 	return ret;
@@ -1354,6 +1372,8 @@ void HDC_DmaTransfer(void)
 {
 	if (Config_IsMachineFalcon())
 		Ncr5380_DmaTransfer_Falcon();
+	else if (bSlmSelected)
+		Slm_DmaTransfer();
 	else if (bAcsiEmuOn)
 		Acsi_DmaTransfer();
 }

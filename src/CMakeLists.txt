@@ -29,6 +29,7 @@ set(SOURCES
 	floppies/scp.c
 	gemdos.c
 	hdc.c daynaport.c hostnet.c
+	slm.c
 	ide.c
 	ikbd.c
 	inffile.c

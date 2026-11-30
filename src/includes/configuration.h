@@ -349,6 +349,10 @@ typedef struct
 {
   bool bEnablePrinting;
   char szPrintToFileName[FILENAME_MAX];
+  bool bSlm;                         /* SLM laser printer on the ACSI bus */
+  int nSlmAcsiId;
+  int nSlmWidth, nSlmLines;          /* page size in dots */
+  char szSlmOutPrefix[FILENAME_MAX]; /* pages go to <prefix>-NNN.pbm */
 } CNF_PRINTER;
 
 #define MAX_MIDI_PORT_NAME 256 /* a guess */

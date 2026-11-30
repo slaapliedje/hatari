@@ -545,6 +545,11 @@ static const struct Config_Tag configs_Printer[] =
 {
 	{ "bEnablePrinting", Bool_Tag, &ConfigureParams.Printer.bEnablePrinting },
 	{ "szPrintToFileName", String_Tag, ConfigureParams.Printer.szPrintToFileName },
+	{ "bSlm", Bool_Tag, &ConfigureParams.Printer.bSlm },
+	{ "nSlmAcsiId", Int_Tag, &ConfigureParams.Printer.nSlmAcsiId },
+	{ "nSlmWidth", Int_Tag, &ConfigureParams.Printer.nSlmWidth },
+	{ "nSlmLines", Int_Tag, &ConfigureParams.Printer.nSlmLines },
+	{ "szSlmOutPrefix", String_Tag, ConfigureParams.Printer.szSlmOutPrefix },
 	{ NULL , Error_Tag, NULL }
 };
 
@@ -767,6 +772,13 @@ void Configuration_SetDefault(void)
 	FileName_MakePathBuf(ConfigureParams.Printer.szPrintToFileName,
 	                     sizeof(ConfigureParams.Printer.szPrintToFileName),
 	                     psHomeDir, "hatari", "prn");
+	ConfigureParams.Printer.bSlm = false;
+	ConfigureParams.Printer.nSlmAcsiId = 7;
+	ConfigureParams.Printer.nSlmWidth = 2400;	/* 8 x 11 inches at 300 dpi */
+	ConfigureParams.Printer.nSlmLines = 3300;
+	FileName_MakePathBuf(ConfigureParams.Printer.szSlmOutPrefix,
+	                     sizeof(ConfigureParams.Printer.szSlmOutPrefix),
+	                     psHomeDir, "hatari-slm", NULL);
 
 	/* Set defaults for MFP RS232 (ST/MegaST/STE/MegaSTE/TT) */
 	ConfigureParams.RS232.bEnableRS232 = false;
@@ -1044,6 +1056,7 @@ void Configuration_Apply(bool bReset)
 	FileName_MakeAbsoluteSpecial(ConfigureParams.Log.sLogFileName);
 	FileName_MakeAbsoluteSpecial(ConfigureParams.Log.sTraceFileName);
 	FileName_MakeAbsoluteSpecial(ConfigureParams.RS232.szInFileName);
+	FileName_MakeAbsolute(ConfigureParams.Printer.szSlmOutPrefix);
 	FileName_MakeAbsoluteSpecial(ConfigureParams.RS232.szOutFileName);
 	FileName_MakeAbsoluteSpecial(ConfigureParams.RS232.SccInFileName[CNF_SCC_CHANNELS_A_SERIAL]);
 	FileName_MakeAbsoluteSpecial(ConfigureParams.RS232.SccOutFileName[CNF_SCC_CHANNELS_A_SERIAL]);

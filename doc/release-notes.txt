@@ -41,6 +41,9 @@ Build / dependency changes:
 - More fine-grained build debug options
 
 Emulation improvements:
+- Atari SLM laser printer (SLM804) on the ACSI bus ("--slm" options):
+  pages printed over the ACSI bus (e.g. by GDOS SLM.SYS) are saved
+  as PBM images or a PCL file
 - Floppy disks:
   - Built-in support for IPF images (based on the decoder code from MAME).
     There is no support for CTR images, and the code might have problems
