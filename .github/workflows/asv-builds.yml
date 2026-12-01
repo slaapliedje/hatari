@@ -120,7 +120,7 @@ jobs:
         # universal binaries, so the upstream universal bundle recipe
         # (ci/macos-build.sh) is not used here.
         cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_OSX_DEPLOYMENT_TARGET:STRING="12.0" \
+          -DCMAKE_OSX_ARCHITECTURES:STRING="arm64" \
           -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
           || { cat build/CMakeFiles/CMakeConfigureLog.yaml; exit 1; }
         cmake --build build -j$(sysctl -n hw.ncpu) -t Hatari
