@@ -105,7 +105,7 @@ jobs:
         path: ${{ env.ARTIFACT }}
 
   macos:
-    runs-on: macos-26
+    runs-on: macos-latest
     steps:
     - uses: actions/checkout@v6
       with:
@@ -150,7 +150,9 @@ jobs:
         path: ${{ env.ARTIFACT }}
 
   release:
-    if: startsWith(github.ref, 'refs/tags/asv-')
+    # publishes once Linux and Windows are built; macOS is attached when its
+    # job got a runner (GitHub's macOS pool refused 6 of 7 jobs on 2026-12-01)
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/asv-') && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     needs: [linux, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
@@ -166,6 +168,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         ls -l dist
+        ls dist/*macos* >/dev/null 2>&1 || echo "::warning::no macOS build in this release (the macOS job got no runner); re-run it and upload the zip by hand"
         cat > notes.md <<'NOTES'
         Hatari built from this fork's tt-dev branch: upstream Hatari plus the
         DaynaPORT SCSI/Link ethernet adapter (`--scsi-net <id>=<tap>|slirp|pcap:<if>`),
