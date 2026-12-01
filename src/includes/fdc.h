@@ -119,6 +119,7 @@ extern int	FDC_DMA_GetMode(void);
 extern void	FDC_DMA_FIFO_Push ( uint8_t Byte );
 extern uint8_t	FDC_DMA_FIFO_Pull ( void );
 extern int	FDC_DMA_GetSectorCount ( void );
+extern void	FDC_DMA_SectorDone ( void );
 
 extern void	FDC_Buffer_Reset ( void );
 extern void	FDC_Buffer_Add_Timing ( uint8_t Byte , uint16_t Timing );

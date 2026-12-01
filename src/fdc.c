@@ -1453,6 +1453,17 @@ int	FDC_DMA_GetSectorCount ( void )
 
 /*-----------------------------------------------------------------------*/
 /**
+ * Count down one sector of a DMA transfer done by another device (slm.c)
+ */
+void	FDC_DMA_SectorDone ( void )
+{
+	if ( FDC_DMA.SectorCount > 0 )
+		FDC_DMA.SectorCount--;
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
  * Reset the buffer used to transfer data between the FDC and the DMA
  */
 void	FDC_Buffer_Reset ( void )

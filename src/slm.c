@@ -13,6 +13,8 @@
 
   The protocol was learned from what Atari's SLM.SYS GDOS driver sends:
 
+  REQUEST SENSE 0x03  status byte only, 0 = no error.  Calamus's SLM
+                    driver reports the printer off line without it.
   INQUIRY     0x12  reply: 4 bytes, length N, then N bytes starting with
                     "PAGE PRINTER", read byte by byte from the status
                     register after the status byte (control bit 7 set).
@@ -28,9 +30,11 @@
                     0x1B command says the next page is the last.  The page
                     is then pulled by DMA (direction write), 4 lines per
                     DMA start; the driver restarts the DMA when the DMA
-                    address shows that one block has been taken.  At the
-                    end of the page the printer raises its IRQ and gives
-                    the status.
+                    address shows that one block has been taken.  Calamus
+                    instead starts one DMA for the whole page and keeps
+                    rewriting the sector count before it runs out.  At
+                    the end of the page the printer raises its IRQ and
+                    gives the status.
   0x1B              the next page is the last one of a multi-copy job.
 
   The DMA chip reads ahead 32 bytes (two 16-byte FIFO halves) of what the
@@ -90,7 +94,7 @@ static struct
 	int pageno;
 	/* DMA */
 	uint32_t addr;
-	long fetched, limit;
+	int insector;		/* bytes taken of the current DMA sector */
 	uint8_t fifo[32];
 	int nfifo;
 	int dry;
@@ -304,6 +308,7 @@ static void Slm_Command(void)
 	switch (op)
 	{
 	 case 0x00:			/* TEST UNIT READY */
+	 case 0x03:			/* REQUEST SENSE */
 		Slm_Reply(SLM_STATUS_OK, NULL, 0);
 		break;
 
@@ -365,7 +370,7 @@ static void Slm_Command(void)
 
 static bool Slm_KnownOpcode(int op)
 {
-	return op == 0x00 || op == 0x0a || op == 0x12 || op == 0x15
+	return op == 0x00 || op == 0x03 || op == 0x0a || op == 0x12 || op == 0x15
 	       || op == 0x1a || op == 0x1b;
 }
 
@@ -434,27 +439,35 @@ uint8_t Slm_ReadCommandByte(void)
 	return b;
 }
 
-/* The DMA chip reads 16 bytes ahead into its FIFO */
+/* The DMA chip reads 16 bytes ahead into its FIFO while its sector
+ * count is not zero, counting it down every 512 bytes.  The count is read
+ * live: Calamus rewrites it while the page streams. */
 static bool Slm_Fetch(void)
 {
-	if (Slm.fetched >= Slm.limit || Slm.nfifo > 16)
+	if (Slm.addr == 0xffffffff || Slm.nfifo > 16
+	    || FDC_DMA_GetSectorCount() == 0)
 		return false;
 	if (FDC_GetDMAAddress() != Slm.addr)
 	{
 		/* the CPU is setting up the next DMA */
-		Slm.fetched = Slm.limit;
+		Slm.addr = 0xffffffff;
 		return false;
 	}
 	if (!STMemory_CheckAreaType(Slm.addr, 16, ABFLAG_RAM | ABFLAG_ROM))
 	{
 		Log_Printf(LOG_WARN, "SLM: DMA from invalid address 0x%x\n", Slm.addr);
-		Slm.fetched = Slm.limit;
+		Slm.addr = 0xffffffff;
 		return false;
 	}
 	memcpy(&Slm.fifo[Slm.nfifo], &STRam[Slm.addr], 16);
 	Slm.nfifo += 16;
 	Slm.addr += 16;
-	Slm.fetched += 16;
+	Slm.insector += 16;
+	if (Slm.insector == 512)
+	{
+		Slm.insector = 0;
+		FDC_DMA_SectorDone();
+	}
 	FDC_WriteDMAAddress(Slm.addr);
 	return true;
 }
@@ -469,8 +482,7 @@ void Slm_DmaTransfer(void)
 	Slm_Irq(false);
 	Slm.state = SLM_STREAM;
 	Slm.addr = FDC_GetDMAAddress();
-	Slm.limit = (long)FDC_DMA_GetSectorCount() * 512;
-	Slm.fetched = 0;
+	Slm.insector = 0;
 	Slm.nfifo = 0;
 	Slm.dry = 0;
 	Slm_Fetch();
