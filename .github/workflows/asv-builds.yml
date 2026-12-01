@@ -105,7 +105,7 @@ jobs:
         path: ${{ env.ARTIFACT }}
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
     - uses: actions/checkout@v6
       with:
