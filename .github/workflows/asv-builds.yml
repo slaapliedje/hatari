@@ -1,0 +1,184 @@
+# Binaries of this fork (DaynaPORT + SLIRP networking, VME cards, ATW800/2)
+# for Linux, Windows and macOS. Every push to tt-dev uploads them as run
+# artifacts; a tag named asv-* also publishes them as a GitHub release.
+# The upstream workflows (windows.yml, macos.yml, bsd.yml) are untouched and
+# keep running on main only.
+name: ASV fork builds
+
+on:
+  push:
+    branches:
+    - tt-dev
+    tags:
+    - asv-*
+  workflow_dispatch:
+
+jobs:
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - name: Install libraries
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake pkg-config libsdl2-dev libpng-dev zlib1g-dev \
+          libreadline-dev libcapstone-dev libportmidi-dev libarchive-dev \
+          libslirp-dev libpcap-dev libudev-dev python3 tidy
+    - name: Compile Hatari
+      run: |
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+        cmake --build build -j$(nproc)
+        grep -E 'HAVE_(SLIRP|PCAP|TAP)' build/config.h
+    - name: Test Hatari
+      run: |
+        cd build && ctest -j$(nproc) --output-on-failure
+    - name: Package
+      run: |
+        ver=$(git describe --tags --always)
+        name=hatari-asv-$ver-linux-x86_64
+        DESTDIR=$PWD/$name cmake --install build
+        echo "$(git rev-parse HEAD)" > $name/version.txt
+        date -u >> $name/version.txt
+        cp gpl.txt readme.txt $name/
+        tar czf $name.tar.gz $name
+        echo "ARTIFACT=$name.tar.gz" >> $GITHUB_ENV
+    - uses: actions/upload-artifact@v7
+      with:
+        name: linux-x86_64
+        path: ${{ env.ARTIFACT }}
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          git make zip diffutils pkgconf
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-python
+          mingw-w64-ucrt-x86_64-sdl3
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-zlib
+          mingw-w64-ucrt-x86_64-readline
+          mingw-w64-ucrt-x86_64-capstone
+          mingw-w64-ucrt-x86_64-portmidi
+          mingw-w64-ucrt-x86_64-libarchive
+          mingw-w64-ucrt-x86_64-libslirp
+    - name: Compile Hatari
+      run: |
+        cmake -S . -B build -G 'MSYS Makefiles' -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j4
+        grep -E 'HAVE_(SLIRP|PCAP)' build/config.h
+    - name: Test Hatari
+      run: |
+        cd build && ctest -j4 --output-on-failure
+    - name: Package
+      run: |
+        ver=$(git describe --tags --always)
+        name=hatari-asv-$ver-win64
+        mkdir -p $name/doc
+        cp build/src/hatari.exe $name/
+        # the DLLs the binary loads from the MSYS2 tree, resolved recursively
+        ldd build/src/hatari.exe | awk '/\/ucrt64\//{print $3}' | sort -u | xargs -I{} cp {} $name/
+        cp -r doc/*.html doc/images $name/doc/ 2>/dev/null || true
+        cp gpl.txt readme.txt $name/
+        echo "$(git rev-parse HEAD)" > $name/version.txt
+        date -u >> $name/version.txt
+        ls -l $name
+        zip -r $name.zip $name
+        echo "ARTIFACT=$name.zip" >> $GITHUB_ENV
+    - uses: actions/upload-artifact@v7
+      with:
+        name: win64
+        path: ${{ env.ARTIFACT }}
+
+  macos:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - name: Install libraries via brew
+      run: |
+        brew update
+        brew install pkgconf sdl3 libpng capstone portmidi libslirp dylibbundler
+    - name: Compile Hatari
+      run: |
+        # arm64 only: libslirp and its glib come from Homebrew, which has no
+        # universal binaries, so the upstream universal bundle recipe
+        # (ci/macos-build.sh) is not used here.
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_OSX_DEPLOYMENT_TARGET:STRING="12.0" \
+          -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
+          || { cat build/CMakeFiles/CMakeConfigureLog.yaml; exit 1; }
+        cmake --build build -j$(sysctl -n hw.ncpu) -t Hatari
+        grep -E 'HAVE_(SLIRP|PCAP)' build/config.h
+    - name: Bundle the libraries
+      run: |
+        app=build/src/Hatari.app
+        mkdir -p $app/Contents/Frameworks
+        dylibbundler -od -b -x $app/Contents/MacOS/Hatari \
+          -d $app/Contents/Frameworks -p @executable_path/../Frameworks
+        codesign --force --deep -s - --entitlements src/gui-osx/hatari.app.xcent $app
+        otool -L $app/Contents/MacOS/Hatari
+    - name: Package
+      run: |
+        ver=$(git describe --tags --always)
+        name=hatari-asv-$ver-macos-arm64
+        mkdir $name
+        cp -a build/src/Hatari.app $name/
+        cp -a doc gpl.txt readme.txt $name/
+        echo "$(git rev-parse HEAD)" > $name/version.txt
+        date -u >> $name/version.txt
+        zip -r $name.zip $name
+        echo "ARTIFACT=$name.zip" >> $GITHUB_ENV
+    - uses: actions/upload-artifact@v7
+      with:
+        name: macos-arm64
+        path: ${{ env.ARTIFACT }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/asv-')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/download-artifact@v7
+      with:
+        path: dist
+        merge-multiple: true
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        ls -l dist
+        cat > notes.md <<'NOTES'
+        Hatari built from this fork's tt-dev branch: upstream Hatari plus the
+        DaynaPORT SCSI/Link ethernet adapter (`--scsi-net <id>=<tap>|slirp|pcap:<if>`),
+        the VME bus and its cards (ET4000, ATW800/2, Riebl-style `--vme-base`),
+        the System dialog entries for them, Lightning USB, and the ASV debugging aids.
+
+        - Linux x86_64: built on Ubuntu 24.04 against its SDL2, libslirp 4.7 and
+          libpcap; needs those shared libraries installed. TAP, SLIRP and pcap backends.
+        - Windows x64: MSYS2 UCRT64 build with the DLLs it needs beside hatari.exe;
+          SLIRP backend (no TAP on Windows).
+        - macOS arm64: Hatari.app with its libraries bundled; SLIRP backend.
+          Unsigned: right-click, Open the first time.
+
+        The commit this was built from is in version.txt inside each archive.
+        NOTES
+        gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
