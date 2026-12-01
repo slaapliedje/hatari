@@ -57,6 +57,10 @@ typedef slirp_os_socket hn_socket;
 #else
 typedef int hn_socket;
 #endif
+/* 4.8 gave the send callback its own ssize_t (Windows has none) */
+#if !SLIRP_CHECK_VERSION(4, 8, 0)
+typedef ssize_t slirp_ssize_t;
+#endif
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
