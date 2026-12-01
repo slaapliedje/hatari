@@ -14,9 +14,11 @@
   The protocol was learned from what Atari's SLM.SYS GDOS driver sends:
 
   INQUIRY     0x12  reply: 4 bytes, length N, then N bytes starting with
-                    "PAGE PRINTER".  Control bit 7 set: the reply is read
-                    byte by byte from the status register (after the status
-                    byte); clear: it is sent by DMA.
+                    "PAGE PRINTER", read byte by byte from the status
+                    register after the status byte (control bit 7 set).
+                    With bit 7 clear the driver wants the reply by DMA;
+                    the printer answers status 2 and the driver asks again
+                    with bit 7 set.
   MODE SENSE  0x1A  status byte, then length N and N bytes: lines (word),
                     dots per line (word), ..., byte 9 bit 0 is a flag the
                     driver clears with MODE SELECT.  Status 0 = ready.
@@ -312,17 +314,15 @@ static void Slm_Command(void)
 		d[4] = n;
 		memcpy(&d[5], inquiry_name, n);
 		n += 5;
+		/* SLM.SYS asks first with control 0 (reply by DMA) and only
+		 * on a non-zero status asks again with bit 7 set.  The reply
+		 * is not sent by DMA: the DMA chip writes memory 16 bytes at a
+		 * time and reaches only 24-bit addresses, so a driver in
+		 * TT-RAM would never see it. */
 		if (pio)
-		{
 			Slm_Reply(SLM_STATUS_OK, d, n);
-		}
 		else
-		{
-			uint32_t a = FDC_GetDMAAddress();
-			if (STMemory_SafeCopy(a, d, n, "SLM inquiry"))
-				FDC_WriteDMAAddress(a + n);
-			Slm_Reply(SLM_STATUS_OK, NULL, 0);
-		}
+			Slm_Reply(SLM_STATUS_ERROR, NULL, 0);
 		break;
 
 	 case 0x1a:			/* MODE SENSE */
