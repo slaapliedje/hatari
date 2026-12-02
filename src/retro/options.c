@@ -493,6 +493,20 @@ static struct retro_core_option_v2_definition option_defs_us[] = {
 
    /* ---------------- Devices ---------------- */
    {
+      "hatari_pointer_mode",
+      "Pointer (touch/absolute mouse)",
+      "Pointer (touch/absolute mouse)",
+      "Auto: the pointer goes where you point. GEM's mouse is steered there; a guest without GEM gets IKBD absolute position reports (0xF7, 0..65535). Relative: without GEM, the pointer moves the mouse like a touchpad.",
+      NULL,
+      "devices",
+      {
+         { "auto",     "Auto" },
+         { "relative", "Relative without GEM" },
+         { NULL, NULL },
+      },
+      "auto"
+   },
+   {
       "hatari_joystick_port0",
       "Joystick Port 0",
       "Joystick Port 0",
@@ -859,6 +873,10 @@ void Core_ApplyRuntimeOptions(void)
 	Screen_ModeChanged(false);
 
 	/* --- Devices --- */
+	{
+		extern bool GuiEvent_PointerRelative;
+		GuiEvent_PointerRelative = !strcmp(Core_VarStr("hatari_pointer_mode", "auto"), "relative");
+	}
 	{
 		static const struct { const char *name; JOYSTICKMODE mode; } joymodes[] = {
 			{ "none", JOYSTICK_DISABLED },

@@ -1234,6 +1234,47 @@ static void IKBD_UpdateInternalMousePosition(void)
 
 /*-----------------------------------------------------------------------*/
 /**
+ * Absolute pointing from the host (a touch screen, a tablet).
+ * IKBD_MouseIsAbsolute() tells whether the guest put the IKBD into
+ * absolute mouse mode (command 0x09); then IKBD_SetAbsMousePosition()
+ * places the position it reports on interrogation (0x0D), given as a
+ * fraction of the screen in 0..65535 and scaled to the guest's maximum.
+ */
+bool IKBD_MouseIsAbsolute(void)
+{
+	return KeyboardProcessor.MouseMode == AUTOMODE_MOUSEABS;
+}
+
+void IKBD_SetAbsMousePosition(unsigned x, unsigned y)
+{
+	KeyboardProcessor.Abs.X = (int)((x * (unsigned long)KeyboardProcessor.Abs.MaxX + 32767) / 65535);
+	KeyboardProcessor.Abs.Y = (int)((y * (unsigned long)KeyboardProcessor.Abs.MaxY + 32767) / 65535);
+}
+
+/**
+ * Send an absolute position report (the 6 byte 0x0D reply) without being
+ * asked, for a guest that reads the IKBD stream but can't send it the
+ * absolute mode commands. X and Y are 0..65535 across the screen;
+ * buttons are the IKBD's change bits (1 right down, 2 right up, 4 left
+ * down, 8 left up). Returns false if the packet didn't fit.
+ */
+bool IKBD_SendAbsMouseReport(uint8_t buttons, unsigned x, unsigned y)
+{
+	if (bDuringResetCriticalTime || IKBD_ExeMode || pACIA_IKBD->Clock_Divider == 0
+	    || !IKBD_OutputBuffer_CheckFreeCount(6))
+		return false;
+	IKBD_Send_Byte_Delay(0xf7, 0);
+	IKBD_Send_Byte_Delay(buttons, 0);
+	IKBD_Send_Byte_Delay(x >> 8, 0);
+	IKBD_Send_Byte_Delay(x & 0xff, 0);
+	IKBD_Send_Byte_Delay(y >> 8, 0);
+	IKBD_Send_Byte_Delay(y & 0xff, 0);
+	return true;
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
  * When running in maximum speed the emulation will not see 'double-clicks'
  * of the mouse as it is running so fast. In this case, we check for a
  * double-click and pass the 'up'/'down' messages in emulation time to

@@ -103,6 +103,9 @@ extern void IKBD_InterruptHandler_AutoSend(void);
 extern void IKBD_UpdateClockOnVBL ( void );
 
 extern void IKBD_PressSTKey(uint8_t ScanCode, bool bPress);
+extern bool IKBD_MouseIsAbsolute(void);
+extern void IKBD_SetAbsMousePosition(unsigned x, unsigned y);
+extern bool IKBD_SendAbsMouseReport(uint8_t buttons, unsigned x, unsigned y);
 extern void IKBD_DebounceAllKeys(void);
 
 extern void IKBD_Info(FILE *fp, uint32_t dummy);

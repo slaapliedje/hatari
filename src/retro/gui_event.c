@@ -104,6 +104,33 @@ static int ptr_rel_gx, ptr_rel_gy;	/* GEM mouse when relative mode began */
 static int ptr_stalls;		/* deltas sent that didn't move GEM's mouse */
 static int ptr_gx = -1, ptr_gy = -1;
 
+/* hatari_pointer_mode: relative = no absolute reports to a non-GEM guest
+ * (touch works like a touchpad) */
+bool GuiEvent_PointerRelative;
+
+/* Absolute pointing for a guest without GEM (a Unix): if it put the IKBD
+ * into absolute mode, the reported position is set directly; otherwise
+ * unsolicited 0xF7 absolute reports are sent, scaled to 0..65535 across
+ * the screen, carrying the pointer's button changes (they don't go into
+ * the relative packets as well, or the guest would see each twice). */
+static int abs_sent_x = -1, abs_sent_y = -1;
+static bool abs_sent_pressed;
+
+static bool GuiEvent_AbsReport(int x, int y, bool pressed)
+{
+	uint8_t b = 0;
+	if (pressed != abs_sent_pressed)
+		b = pressed ? 0x04 : 0x08;
+	if (x == abs_sent_x && y == abs_sent_y && !b)
+		return true;
+	if (!IKBD_SendAbsMouseReport(b, x, y))
+		return false;	/* no room: try again next frame */
+	abs_sent_x = x;
+	abs_sent_y = y;
+	abs_sent_pressed = pressed;
+	return true;
+}
+
 static bool GuiEvent_MousePending(void)
 {
 	return KeyboardProcessor.Mouse.dx || KeyboardProcessor.Mouse.dy
@@ -131,11 +158,37 @@ static void GuiEvent_HandlePointer(bool relative_moved)
 		ptr_btn_pend = false;
 		ptr_button = false;
 		ptr_tx = -1;
+		if (abs_sent_pressed && abs_sent_x >= 0)
+			GuiEvent_AbsReport(abs_sent_x, abs_sent_y, false);
 		return;
 	}
 	px = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);
 	py = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
 	pressed = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);
+
+	/* The guest asked for absolute positions (IKBD command 0x09) */
+	if (!GuiEvent_PointerRelative && IKBD_MouseIsAbsolute())
+	{
+		IKBD_SetAbsMousePosition(((int)px + 0x7fff) * 65535u / 0xfffe,
+		                         ((int)py + 0x7fff) * 65535u / 0xfffe);
+		ptr_button = pressed;
+		ptr_btn_pend = false;
+		ptr_steering = false;
+		ptr_tx = -1;
+		return;
+	}
+
+	/* No GEM to steer, but a guest that reads absolute reports */
+	if (!GuiEvent_PointerRelative && la == 0)
+	{
+		GuiEvent_AbsReport(((int)px + 0x7fff) * 65535u / 0xfffe,
+		                   ((int)py + 0x7fff) * 65535u / 0xfffe, pressed);
+		ptr_button = false;
+		ptr_btn_pend = false;
+		ptr_steering = false;
+		ptr_tx = -1;
+		return;
+	}
 
 	/* No Line-A variables (no built-in cartridge, so no GEMDOS drive;
 	 * e.g. a Unix such as Atari System V): nothing to steer by, so
