@@ -63,6 +63,7 @@ extern void AES_Info(FILE *fp, uint32_t bShowOpcodes);
 extern void VDI_Info(FILE *fp, uint32_t bShowOpcodes);
 extern bool VDI_AES_Entry(void);
 extern void VDI_LineA(uint32_t LineABase, uint32_t FontBase);
+extern uint32_t VDI_GetLineABase(void);
 extern void VDI_Complete(void);
 extern void VDI_Reset(void);
 

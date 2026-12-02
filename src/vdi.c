@@ -977,6 +977,18 @@ bool VDI_AES_Entry(void)
 
 /*-----------------------------------------------------------------------*/
 /**
+ * Line-A variable base as reported at boot (0 until the built-in
+ * cartridge's SysInit has run). Front ends use it to read GEM's mouse
+ * position for absolute pointing.
+ */
+uint32_t VDI_GetLineABase(void)
+{
+	return LineABase;
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
  * Modify Line-A structure for our VDI resolutions
  */
 void VDI_LineA(uint32_t linea, uint32_t fontbase)

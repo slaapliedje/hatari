@@ -6,6 +6,7 @@
   User interface (libretro) event handling
 */
 
+#include <stdlib.h>
 #include <libretro.h>
 
 #include "main.h"
@@ -18,6 +19,8 @@
 #include "main_retro.h"
 #include "screen.h"
 #include "shortcut.h"
+#include "stMemory.h"
+#include "vdi.h"
 #include "video.h"
 
 
@@ -29,7 +32,7 @@ void GuiEvent_WarpMouse(int x, int y, bool restore)
 /**
  * Handle mouse motion.
  */
-static void GuiEvent_HandleMouseMotion(void)
+static bool GuiEvent_HandleMouseMotion(void)
 {
 	static int ax = 0, ay = 0;
 	int dx, dy;
@@ -41,7 +44,7 @@ static void GuiEvent_HandleMouseMotion(void)
 	 * (especially version 4.04) might get confused and play key clicks */
 	if (nVBLs < 10)
 	{
-		return;
+		return false;
 	}
 
 	/* In zoomed low res mode, we divide dx and dy by the zoom factor so that
@@ -64,23 +67,232 @@ static void GuiEvent_HandleMouseMotion(void)
 
 	KeyboardProcessor.Mouse.dx += dx;
 	KeyboardProcessor.Mouse.dy += dy;
+	return dx != 0 || dy != 0;
+}
+
+
+/*
+ * Absolute pointing (RETRO_DEVICE_POINTER: touch screens, or a host mouse
+ * that isn't captured). The ST only knows relative mouse packets, so the
+ * GEM mouse position is read from the Line-A variables (GCURX/GCURY) and
+ * the difference to the pointer target is fed to the IKBD as a delta.
+ * A new delta is only sent once the previous one has been transmitted
+ * completely, so a GEM position that hasn't caught up yet can't cause an
+ * overshoot. Programs that don't use the GEM mouse (many games) need the
+ * relative RETRO_DEVICE_MOUSE instead.
+ */
+#define LA_GCURX	(-0x25a)
+#define LA_GCURY	(-0x258)
+#define LA_V_REZ_HZ	(-0x00c)
+#define LA_V_REZ_VT	(-0x004)
+
+static bool ptr_steering;	/* moving the GEM mouse towards a goal */
+static int ptr_tx = -1, ptr_ty = -1;	/* latest pointer target */
+static int16_t ptr_last_x, ptr_last_y;
+static bool ptr_button;		/* left button from a pointer press */
+static bool ptr_btn_pend;	/* button change waiting for its position */
+static bool ptr_btn_want;
+static int ptr_bx, ptr_by;	/* where that change happened */
+static int ptr_hold;		/* frames to stand still after a button change */
+static int ptr_dwell;		/* frames the mouse has rested on the goal */
+static bool ptr_moved_far;	/* travelled since the last button change */
+/* Relative fallback: a program that keeps its own mouse (most games)
+ * never moves GEM's. Then pointer motion is passed on as relative motion
+ * and presses go straight to the button, until GEM's mouse moves again. */
+static bool ptr_rel;
+static int ptr_rel_gx, ptr_rel_gy;	/* GEM mouse when relative mode began */
+static int ptr_stalls;		/* deltas sent that didn't move GEM's mouse */
+static int ptr_gx = -1, ptr_gy = -1;
+
+static bool GuiEvent_MousePending(void)
+{
+	return KeyboardProcessor.Mouse.dx || KeyboardProcessor.Mouse.dy
+	    || KeyboardProcessor.Mouse.DeltaX || KeyboardProcessor.Mouse.DeltaY;
+}
+
+static void GuiEvent_PointerSteer(void)
+{
+	ptr_steering = true;
+	ptr_stalls = 0;
+	ptr_gx = ptr_gy = -1;
+}
+
+static void GuiEvent_HandlePointer(bool relative_moved)
+{
+	uint32_t la = VDI_GetLineABase();
+	int16_t px, py;
+	int w, h, goal_x, goal_y;
+	bool pressed;
+
+	if (input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_IS_OFFSCREEN)
+	    || la == 0 || nVBLs < 10)
+	{
+		ptr_steering = false;
+		ptr_btn_pend = false;
+		ptr_button = false;
+		return;
+	}
+	px = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);
+	py = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
+	pressed = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);
+
+	w = (int16_t)STMemory_ReadWord(la + LA_V_REZ_HZ);
+	h = (int16_t)STMemory_ReadWord(la + LA_V_REZ_VT);
+	if (w <= 0 || h <= 0)
+		return;
+
+	if (px != ptr_last_x || py != ptr_last_y || ptr_tx < 0)
+	{
+		int ox = ptr_tx, oy = ptr_ty;
+		ptr_last_x = px;
+		ptr_last_y = py;
+		ptr_tx = ((int)px + 0x7fff) * w / 0xfffe;
+		ptr_ty = ((int)py + 0x7fff) * h / 0xfffe;
+		if (ptr_tx >= w) ptr_tx = w - 1;
+		if (ptr_ty >= h) ptr_ty = h - 1;
+		if (ptr_rel && ox >= 0)
+		{
+			KeyboardProcessor.Mouse.dx += ptr_tx - ox;
+			KeyboardProcessor.Mouse.dy += ptr_ty - oy;
+		}
+		else
+			GuiEvent_PointerSteer();
+	}
+
+	if (ptr_rel)
+	{
+		/* GEM's mouse follows again (e.g. back on the desktop):
+		 * return to absolute pointing */
+		if ((int16_t)STMemory_ReadWord(la + LA_GCURX) != ptr_rel_gx
+		    || (int16_t)STMemory_ReadWord(la + LA_GCURY) != ptr_rel_gy)
+		{
+			ptr_rel = false;
+			GuiEvent_PointerSteer();
+		}
+		else
+		{
+			ptr_button = pressed;
+			ptr_btn_pend = false;
+			return;
+		}
+	}
+	/* relative motion this frame wins over an unchanged target */
+	if (relative_moved)
+		ptr_steering = false;
+
+	/* A press or release belongs to the position where it happened: go
+	 * there first, then change the button, then follow the pointer on.
+	 * Without this a drag would start wherever the GEM mouse was when
+	 * it finally stood still. */
+	if (!ptr_btn_pend && pressed != ptr_button)
+	{
+		ptr_btn_pend = true;
+		ptr_btn_want = pressed;
+		ptr_bx = ptr_tx;
+		ptr_by = ptr_ty;
+		GuiEvent_PointerSteer();
+	}
+
+	if (!ptr_steering || GuiEvent_MousePending())
+	{
+		if (ptr_hold > 0)
+			ptr_hold--;
+		return;
+	}
+
+	goal_x = ptr_btn_pend ? ptr_bx : ptr_tx;
+	goal_y = ptr_btn_pend ? ptr_by : ptr_ty;
+	{
+		int gx = (int16_t)STMemory_ReadWord(la + LA_GCURX);
+		int gy = (int16_t)STMemory_ReadWord(la + LA_GCURY);
+		int dx = goal_x - gx;
+		int dy = goal_y - gy;
+
+		/* After a press, stand still for a while before moving on, so
+		 * that a drag starting at once still begins here (the AES needs
+		 * this e.g. before it starts a window drag). A button change on
+		 * the spot (the release of a tap, a double click) isn't held up. */
+		if (ptr_hold > 0)
+		{
+			ptr_hold--;
+			if (dx != 0 || dy != 0 || !ptr_btn_pend)
+				return;
+		}
+
+		/* a program that doesn't use the GEM mouse leaves GCURX/Y
+		 * alone: give up rather than send deltas forever */
+		if (gx == ptr_gx && gy == ptr_gy)
+			ptr_stalls++;
+		ptr_gx = gx;
+		ptr_gy = gy;
+
+		if (ptr_stalls >= 3 && (dx != 0 || dy != 0))
+		{
+			/* GEM's mouse doesn't follow: the program has its own */
+			ptr_rel = true;
+			ptr_rel_gx = gx;
+			ptr_rel_gy = gy;
+			ptr_steering = false;
+			ptr_button = pressed;
+			ptr_btn_pend = false;
+			return;
+		}
+		if (dx == 0 && dy == 0)
+		{
+			/* Rest on the spot before pressing: the AES screen
+			 * manager only takes over the button (window title,
+			 * sliders, ...) after its MU_M1 event has seen the
+			 * mouse enter that area, so a press in the same frame
+			 * as the arrival would go to the application. */
+			if (ptr_btn_pend && ptr_btn_want && ptr_moved_far && ptr_dwell < 4)
+			{
+				ptr_dwell++;
+				return;
+			}
+			if (ptr_btn_pend)
+			{
+				ptr_button = ptr_btn_want;
+				ptr_btn_pend = false;
+				ptr_hold = ptr_button ? 12 : 2;
+				ptr_moved_far = false;
+				ptr_dwell = 0;
+				if (goal_x != ptr_tx || goal_y != ptr_ty)
+					GuiEvent_PointerSteer();
+				else
+					ptr_steering = false;
+			}
+			else
+				ptr_steering = false;
+		}
+		else
+		{
+			KeyboardProcessor.Mouse.dx += dx;
+			KeyboardProcessor.Mouse.dy += dy;
+			ptr_dwell = 0;
+			/* a few pixels of finger wobble isn't a move to a new
+			 * spot: only a real move needs the rest before a press */
+			if (abs(dx) + abs(dy) > 4)
+				ptr_moved_far = true;
+		}
+	}
 }
 
 
 static void GuiEvent_HandleMouseButton(void)
 {
-	bool bl = input_state_cb(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT);
+	bool bl = input_state_cb(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT)
+	          || ptr_button;
 	bool bm = input_state_cb(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_MIDDLE);
 	bool br = input_state_cb(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT);
 
-	if (bl)
+	/* While a double-click sequence runs, the IKBD code drives the left
+	 * button from its pattern: don't overwrite it every frame */
+	if (Keyboard.LButtonDblClk == 0)
 	{
-		if (Keyboard.LButtonDblClk == 0)
+		if (bl)
 			Keyboard.bLButtonDown |= BUTTON_MOUSE;
-	}
-	else
-	{
-		Keyboard.bLButtonDown &= ~BUTTON_MOUSE;
+		else
+			Keyboard.bLButtonDown &= ~BUTTON_MOUSE;
 	}
 
 	if (br)
@@ -93,10 +305,28 @@ static void GuiEvent_HandleMouseButton(void)
 	}
 
 
-	if (bm)
+	/* Start a double-click sequence in emulation time, once per press
+	 * (re-starting it every frame the button is held would keep it from
+	 * ever completing), and only once absolute pointing is done with
+	 * earlier work (moving there, and the click before it) and the left
+	 * button has been up for longer than any GEM double-click time.
+	 * A touch screen's double tap first sends a single click: if the
+	 * double click followed it at once, GEM would pair that click with
+	 * the first of the two and nothing would open. */
+	static bool bm_prev, dbl_req;
+	static int left_quiet;		/* frames the left button has been up */
+	if (Keyboard.bLButtonDown & BUTTON_MOUSE)
+		left_quiet = 0;
+	else if (left_quiet < 1000)
+		left_quiet++;
+	if (bm && !bm_prev)
+		dbl_req = true;
+	bm_prev = bm;
+	if (dbl_req && !ptr_btn_pend && !ptr_button && !ptr_steering
+	    && ptr_hold == 0 && !GuiEvent_MousePending() && left_quiet >= 30)
 	{
-		/* Start double-click sequence in emulation time */
 		Keyboard.LButtonDblClk = 1;
+		dbl_req = false;
 	}
 }
 
@@ -108,6 +338,6 @@ static void GuiEvent_HandleMouseButton(void)
  */
 void GuiEvent_EventHandler(void)
 {
-	GuiEvent_HandleMouseMotion();
+	GuiEvent_HandlePointer(GuiEvent_HandleMouseMotion());
 	GuiEvent_HandleMouseButton();
 }
