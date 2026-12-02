@@ -9,6 +9,7 @@
 
 void HardDisk_InsertIde(const char *path);
 void HardDisk_InsertAcsi(const char *path);
+void HardDisk_InsertScsi(const char *path);
 void HardDisk_SetGemdosDrive(const char *path);
 
 #endif /* HATARI_RETRO_HARDDISK_H */

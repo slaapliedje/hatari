@@ -239,7 +239,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
 	info->library_name = "hatari";
 	info->library_version = HATARI_VERSION;
 	info->need_fullpath = true;
-	info->valid_extensions = "st|msa|dim|stx|ipf|m3u|ide|vhd|gem";
+	info->valid_extensions = "st|msa|dim|stx|ipf|m3u|ide|vhd|scsi|img|gem";
 }
 
 RETRO_API void retro_get_system_av_info(struct retro_system_av_info *info)
@@ -415,6 +415,12 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
 			Floppy_SetDiskFileNameNone(0);
 			DiskControl_NewGame(NULL);
 			HardDisk_InsertAcsi(path);
+		}
+		else if (FileName_DoesExtensionMatch(path, ".scsi") || FileName_DoesExtensionMatch(path, ".img"))
+		{
+			Floppy_SetDiskFileNameNone(0);
+			DiskControl_NewGame(NULL);
+			HardDisk_InsertScsi(path);
 		}
 		else if (FileName_DoesExtensionMatch(path, ".gem"))
 		{

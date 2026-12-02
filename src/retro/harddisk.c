@@ -50,6 +50,32 @@ void HardDisk_InsertIde(const char *path)
 }
 
 /**
+ * Insert a raw HD image as SCSI id 0 and reboot so TOS picks it up
+ * (.scsi, or .img: Atari System V's disks, a TT booting from SCSI).
+ */
+void HardDisk_InsertScsi(const char *path)
+{
+	HDC_UnInit();
+	Ncr5380_UnInit();
+
+	ConfigureParams.Scsi[0].bUseDevice = true;
+	ConfigureParams.Scsi[0].nBlockSize = 512;
+	ConfigureParams.Scsi[0].nScsiVersion = 2;
+	ConfigureParams.Scsi[0].nDeviceType = SCSI_DEVTYPE_DISK;
+	strncpy(ConfigureParams.Scsi[0].sDeviceFile, path,
+	        sizeof(ConfigureParams.Scsi[0].sDeviceFile) - 1);
+	ConfigureParams.Scsi[0].sDeviceFile[sizeof(ConfigureParams.Scsi[0].sDeviceFile) - 1] = '\0';
+	FileName_MakeAbsolute(ConfigureParams.Scsi[0].sDeviceFile);
+
+	HDC_Init();
+	Ncr5380_Init();
+
+	Log_Printf(LOG_INFO, "HardDisk (%s) inserted as SCSI id 0.\n", path);
+
+	Reset_Cold();
+}
+
+/**
  * Insert a raw HD image into ACSI slot 0 and reboot so TOS picks it up.
  */
 void HardDisk_InsertAcsi(const char *path)
