@@ -158,6 +158,20 @@ FILE *File_Open(const char *path, const char *mode)
 	if (!path || !*path)
 		return NULL;
 
+	/* special "stdin", "stdout" and "stderr" names, as in file.c: the
+	 * default log and trace files are "stderr", and opening that as a
+	 * real file fails wherever the working directory isn't writable */
+	if (strchr(mode, 'w') || strchr(mode, 'a'))
+		wr = 1;
+	if (strchr(mode, 'r'))
+		rd = 1;
+	if (strcmp(path, "stdin") == 0 && rd && !wr)
+		return stdin;
+	if (strcmp(path, "stdout") == 0 && wr && !rd)
+		return stdout;
+	if (strcmp(path, "stderr") == 0 && wr && !rd)
+		return stderr;
+
 	/* Open a normal log file */
 	fp = fopen(path, mode);
 	if (!fp)
@@ -174,7 +188,7 @@ FILE *File_Open(const char *path, const char *mode)
  */
 FILE *File_Close(FILE *fp)
 {
-	if (fp)
+	if (fp && fp != stdin && fp != stdout && fp != stderr)
 		fclose(fp);
 
 	return NULL;
