@@ -7,6 +7,7 @@
 const char DlgHardDisk_fileid[] = "Hatari dlgHardDisk.c";
 
 #include <assert.h>
+#include <string.h>
 #include "main.h"
 #include "configuration.h"
 #include "dialog.h"
@@ -25,26 +26,27 @@ const char DlgHardDisk_fileid[] = "Hatari dlgHardDisk.c";
 #define DISKDLG_SCSINEXTID        16
 #define DISKDLG_SCSIEJECT         17
 #define DISKDLG_SCSIBROWSE        18
-#define DISKDLG_SCSINAME          19
-#define DISKDLG_IDEPREVID         22
-#define DISKDLG_IDEID             24
-#define DISKDLG_IDENEXTID         25
-#define DISKDLG_IDESWAPOFF        27
-#define DISKDLG_IDESWAPON         28
-#define DISKDLG_IDESWAPAUTO       29
-#define DISKDLG_IDEEJECT          30
-#define DISKDLG_IDEBROWSE         31
-#define DISKDLG_IDENAME           32
-#define DISKDLG_GEMDOSEJECT       35
-#define DISKDLG_GEMDOSBROWSE      36
-#define DISKDLG_GEMDOSNAME        37
-#define DISKDLG_GEMDOSCONV        38
-#define DISKDLG_DRIVESKIP         39
-#define DISKDLG_PROTOFF           41
-#define DISKDLG_PROTON            42
-#define DISKDLG_PROTAUTO          43
-#define DISKDLG_BOOTHD            44
-#define DISKDLG_EXIT              45
+#define DISKDLG_SCSINET           19
+#define DISKDLG_SCSINAME          20
+#define DISKDLG_IDEPREVID         23
+#define DISKDLG_IDEID             25
+#define DISKDLG_IDENEXTID         26
+#define DISKDLG_IDESWAPOFF        28
+#define DISKDLG_IDESWAPON         29
+#define DISKDLG_IDESWAPAUTO       30
+#define DISKDLG_IDEEJECT          31
+#define DISKDLG_IDEBROWSE         32
+#define DISKDLG_IDENAME           33
+#define DISKDLG_GEMDOSEJECT       36
+#define DISKDLG_GEMDOSBROWSE      37
+#define DISKDLG_GEMDOSNAME        38
+#define DISKDLG_GEMDOSCONV        39
+#define DISKDLG_DRIVESKIP         40
+#define DISKDLG_PROTOFF           42
+#define DISKDLG_PROTON            43
+#define DISKDLG_PROTAUTO          44
+#define DISKDLG_BOOTHD            45
+#define DISKDLG_EXIT              46
 
 static char acsi_id_txt[2];
 static char scsi_id_txt[2];
@@ -76,6 +78,7 @@ static SGOBJ diskdlg[] =
 	{ SGBUTTON, 0, 0, 15,6, 3,1, "\x03" },
 	{ SGBUTTON, 0, 0, 47,6, 7,1, "Eje_ct" },
 	{ SGBUTTON, 0, 0, 55,6, 8,1, "Bro_wse" },
+	{ SGBUTTON, 0, 0, 38,6, 8,1, "Networ_k" },
 	{ SGTEXT, 0, 0, 2,7, 60,1, dlgname_scsi },
 
 	{ SGBOX, 0, 0, 1,9, 62,2, NULL },
@@ -111,6 +114,62 @@ static SGOBJ diskdlg[] =
 	{ SGBUTTON, SG_DEFAULT, 0, 22,23, 20,1, "Back to main menu" },
 	{ SGSTOP, 0, 0, 0,0, 0,0, NULL }
 };
+
+
+/* The DaynaPORT dialog: what --scsi-net <id>=<net> takes, for one SCSI id */
+#define NETDLG_SPEC     3
+#define NETDLG_OK       9
+#define NETDLG_CANCEL  10
+#define NETDLG_SPEC_LEN 54
+
+static char dlgnet_title[40];
+static char dlgnet_spec[NETDLG_SPEC_LEN+1];
+
+static SGOBJ netdlg[] =
+{
+	{ SGBOX, 0, 0, 0,0, 58,14, NULL },
+	{ SGTEXT, 0, 0, 2,1, 36,1, dlgnet_title },
+	{ SGTEXT, 0, 0, 2,3, 13,1, "Host network:" },
+	{ SGEDITFIELD, 0, 0, 2,4, NETDLG_SPEC_LEN,1, dlgnet_spec },
+	{ SGTEXT, 0, 0, 2,6, 54,1, "slirp[,hostfwd=tcp:<hostport>-:<guestport>]  NAT, any OS" },
+	{ SGTEXT, 0, 0, 2,7, 54,1, "pcap:<interface>   bridged (list them with pcap:list)" },
+	{ SGTEXT, 0, 0, 2,8, 54,1, "<name>             a Linux TAP interface you own" },
+	{ SGTEXT, 0, 0, 2,9, 54,1, "Options: ,rom = real ROM gating   ,wedge=<frames>" },
+	{ SGTEXT, 0, 0, 2,10, 54,1, "Takes effect after a reset." },
+	{ SGBUTTON, SG_DEFAULT, 0, 14,12, 8,1, "OK" },
+	{ SGBUTTON, SG_CANCEL, 0, 36,12, 8,1, "Cancel" },
+	{ SGSTOP, 0, 0, 0,0, 0,0, NULL }
+};
+
+
+/**
+ * Ask for the host network of a DaynaPORT adapter at SCSI id and, on OK,
+ * make the slot that adapter. Returns true when the slot changed.
+ */
+static bool DlgHardDisk_Network(int id)
+{
+	CNF_SCSIDEV *dev = &ConfigureParams.Scsi[id];
+
+	snprintf(dlgnet_title, sizeof(dlgnet_title), "DaynaPORT SCSI/Link at SCSI id %d", id);
+	if (dev->bUseDevice && dev->nDeviceType == SCSI_DEVTYPE_NETWORK)
+	{
+		strncpy(dlgnet_spec, dev->sNetworkIf, NETDLG_SPEC_LEN);
+		dlgnet_spec[NETDLG_SPEC_LEN] = '\0';
+	}
+	else
+	{
+		strcpy(dlgnet_spec, "slirp");
+	}
+
+	SDLGui_CenterDlg(netdlg);
+	if (SDLGui_DoDialog(netdlg) != NETDLG_OK || dlgnet_spec[0] == '\0')
+		return false;
+
+	strcpy(dev->sNetworkIf, dlgnet_spec);
+	dev->nDeviceType = SCSI_DEVTYPE_NETWORK;
+	dev->bUseDevice = true;
+	return true;
+}
 
 
 static void DlgHardDisk_PrepAcsi(int id)
@@ -292,6 +351,10 @@ void DlgHardDisk_Main(void)
 				ConfigureParams.Scsi[s_id].bUseDevice = true;
 				ConfigureParams.Scsi[s_id].nDeviceType = SCSI_DEVTYPE_DISK;
 			}
+			break;
+		 case DISKDLG_SCSINET:
+			if (DlgHardDisk_Network(s_id))
+				DlgHardDisk_PrepScsi(s_id);
 			break;
 
 		 case DISKDLG_IDEPREVID:

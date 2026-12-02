@@ -178,7 +178,9 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 		return true;
 
 	/* Did change VME card emulation? */
-	if (changed->System.nVMEType != current->System.nVMEType)
+	if (changed->System.nVMEType != current->System.nVMEType
+	    || changed->System.nVMEBase != current->System.nVMEBase
+	    || changed->System.nVMEVram != current->System.nVMEVram)
 		return true;
 
 	/* Did change the USB card or what is plugged into it? */

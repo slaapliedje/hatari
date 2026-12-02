@@ -8,6 +8,7 @@
 */
 const char DlgSystem_fileid[] = "Hatari dlgSystem.c";
 
+#include <stdlib.h>
 #include "main.h"
 #include "configuration.h"
 #include "dialog.h"
@@ -35,11 +36,17 @@ const char DlgSystem_fileid[] = "Hatari dlgSystem.c";
 #define DLGSYS_VMETRACE   28
 #define DLGSYS_VMEET4000  29
 #define DLGSYS_VMEATW800  30
+#define DLGSYS_VMEBASE    32
+#define DLGSYS_VMEVRAM2   34
+#define DLGSYS_VMEVRAM4   35
+
+#define VMEBASE_LEN 8
+static char sVMEBase[VMEBASE_LEN+1];
 
 
 static SGOBJ systemdlg[] =
 {
-	{ SGBOX, 0, 0, 0,0, 50,23, NULL },
+	{ SGBOX, 0, 0, 0,0, 50,24, NULL },
 	{ SGTEXT, 0, 0, 18,1, 14,1, "System options" },
 
 	{ SGBOX, 0, 0, 2,3, 15,8, NULL },
@@ -69,14 +76,19 @@ static SGOBJ systemdlg[] =
 	{ SGCHECKBOX, 0, 0, 3,13, 15,1, "Patch Timer-_D" },
 	{ SGCHECKBOX, 0, 0, 3,14, 39,1, "Boot faster by _patching TOS & sysvars" },
 
-	{ SGBOX, 0, 0, 2,16, 46,4, NULL },
+	{ SGBOX, 0, 0, 2,16, 46,5, NULL },
 	{ SGTEXT, 0, 0, 3,16, 32,1, "VME card (Mega STE and TT only):" },
 	{ SGRADIOBUT, 0, 0, 3,18, 9,1, "N_o card" },
 	{ SGRADIOBUT, 0, 0, 14,18, 7,1, "Tra_ce" },
 	{ SGRADIOBUT, 0, 0, 23,18, 13,1, "No_va/ET4000" },
 	{ SGRADIOBUT, 0, 0, 37,18, 10,1, "AT_W800/2" },
+	{ SGTEXT, 0, 0, 3,19, 9,1, "A24 base:" },
+	{ SGEDITFIELD, 0, 0, 13,19, VMEBASE_LEN,1, sVMEBase },
+	{ SGTEXT, 0, 0, 24,19, 9,1, "ATW VRAM:" },
+	{ SGRADIOBUT, 0, 0, 34,19, 6,1, "2 MB" },
+	{ SGRADIOBUT, 0, 0, 41,19, 6,1, "4 MB" },
 
-	{ SGBUTTON, SG_DEFAULT, 0, 16,21, 20,1, "Back to main menu" },
+	{ SGBUTTON, SG_DEFAULT, 0, 16,22, 20,1, "Back to main menu" },
 	{ SGSTOP, 0, 0, 0,0, 0,0, NULL }
 };
 
@@ -143,6 +155,13 @@ void DlgSystem_Main(void)
 		systemdlg[i].state &= ~SG_SELECTED;
 	}
 	systemdlg[DLGSYS_VMENONE + ConfigureParams.System.nVMEType].state |= SG_SELECTED;
+	snprintf(sVMEBase, sizeof(sVMEBase), "0x%06X", ConfigureParams.System.nVMEBase & 0xFFFFFF);
+	systemdlg[DLGSYS_VMEVRAM2].state &= ~SG_SELECTED;
+	systemdlg[DLGSYS_VMEVRAM4].state &= ~SG_SELECTED;
+	if (ConfigureParams.System.nVMEVram == 4)
+		systemdlg[DLGSYS_VMEVRAM4].state |= SG_SELECTED;
+	else
+		systemdlg[DLGSYS_VMEVRAM2].state |= SG_SELECTED;
 
 	/* Show the dialog: */
 	SDLGui_DoDialog(systemdlg);
@@ -182,6 +201,14 @@ void DlgSystem_Main(void)
 			break;
 		}
 	}
+	/* VME base: an A24 address, as --vme-base takes it; junk keeps the old one */
+	{
+		char *end;
+		long base = strtol(sVMEBase, &end, 0);
+		if (end != sVMEBase && base >= 0 && base <= 0xFFFFFF)
+			ConfigureParams.System.nVMEBase = base;
+	}
+	ConfigureParams.System.nVMEVram = (systemdlg[DLGSYS_VMEVRAM4].state & SG_SELECTED) ? 4 : 2;
 
 	ConfigureParams.System.bBlitter = (systemdlg[DLGSYS_BLITTER].state & SG_SELECTED);
 	ConfigureParams.System.bPatchTimerD = (systemdlg[DLGSYS_TIMERD].state & SG_SELECTED);
