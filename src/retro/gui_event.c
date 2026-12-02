@@ -125,16 +125,45 @@ static void GuiEvent_HandlePointer(bool relative_moved)
 	bool pressed;
 
 	if (input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_IS_OFFSCREEN)
-	    || la == 0 || nVBLs < 10)
+	    || nVBLs < 10)
 	{
 		ptr_steering = false;
 		ptr_btn_pend = false;
 		ptr_button = false;
+		ptr_tx = -1;
 		return;
 	}
 	px = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);
 	py = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
 	pressed = input_state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);
+
+	/* No Line-A variables (no built-in cartridge, so no GEMDOS drive;
+	 * e.g. a Unix such as Atari System V): nothing to steer by, so
+	 * pointer motion is relative motion in screen pixels and presses go
+	 * straight to the button */
+	if (la == 0)
+	{
+		int fw, fh, tx, ty;
+		Screen_GetDimension(NULL, &fw, &fh, NULL);
+		if (fw <= 0 || fh <= 0)
+			return;
+		tx = ((int)px + 0x7fff) * fw / 0xfffe;
+		ty = ((int)py + 0x7fff) * fh / 0xfffe;
+		/* a jump of more than 1/12 of the screen in one frame is a
+		 * finger landing somewhere new, not motion (like a touchpad) */
+		if (ptr_tx >= 0 && (tx != ptr_tx || ty != ptr_ty)
+		    && abs(tx - ptr_tx) < fw / 12 && abs(ty - ptr_ty) < fh / 12)
+		{
+			KeyboardProcessor.Mouse.dx += (tx - ptr_tx) / (nScreenZoomX ? nScreenZoomX : 1);
+			KeyboardProcessor.Mouse.dy += (ty - ptr_ty) / (nScreenZoomY ? nScreenZoomY : 1);
+		}
+		ptr_tx = tx;
+		ptr_ty = ty;
+		ptr_button = pressed;
+		ptr_btn_pend = false;
+		ptr_steering = false;
+		return;
+	}
 
 	w = (int16_t)STMemory_ReadWord(la + LA_V_REZ_HZ);
 	h = (int16_t)STMemory_ReadWord(la + LA_V_REZ_VT);
@@ -150,12 +179,12 @@ static void GuiEvent_HandlePointer(bool relative_moved)
 		ptr_ty = ((int)py + 0x7fff) * h / 0xfffe;
 		if (ptr_tx >= w) ptr_tx = w - 1;
 		if (ptr_ty >= h) ptr_ty = h - 1;
-		if (ptr_rel && ox >= 0)
+		if (ptr_rel && ox >= 0 && abs(ptr_tx - ox) < w / 12 && abs(ptr_ty - oy) < h / 12)
 		{
 			KeyboardProcessor.Mouse.dx += ptr_tx - ox;
 			KeyboardProcessor.Mouse.dy += ptr_ty - oy;
 		}
-		else
+		else if (!ptr_rel)
 			GuiEvent_PointerSteer();
 	}
 
