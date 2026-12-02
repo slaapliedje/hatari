@@ -114,36 +114,11 @@ jobs:
       run: |
         brew update
         brew install pkgconf sdl3 libpng capstone portmidi libslirp dylibbundler
-    - name: Compile Hatari
+    - name: Compile, bundle and package Hatari
       run: |
-        # arm64 only: libslirp and its glib come from Homebrew, which has no
-        # universal binaries, so the upstream universal bundle recipe
-        # (ci/macos-build.sh) is not used here.
-        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_OSX_ARCHITECTURES:STRING="arm64" \
-          -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
-          || { cat build/CMakeFiles/CMakeConfigureLog.yaml; exit 1; }
-        cmake --build build -j$(sysctl -n hw.ncpu) -t Hatari
-        grep -E 'HAVE_(SLIRP|PCAP)' build/config.h
-    - name: Bundle the libraries
-      run: |
-        app=build/src/Hatari.app
-        mkdir -p $app/Contents/Frameworks
-        dylibbundler -od -b -x $app/Contents/MacOS/Hatari \
-          -d $app/Contents/Frameworks -p @executable_path/../Frameworks
-        codesign --force --deep -s - --entitlements src/gui-osx/hatari.app.xcent $app
-        otool -L $app/Contents/MacOS/Hatari
-    - name: Package
-      run: |
-        ver=$(git describe --tags --always)
-        name=hatari-asv-$ver-macos-arm64
-        mkdir $name
-        cp -a build/src/Hatari.app $name/
-        cp -a doc gpl.txt readme.txt $name/
-        echo "$(git rev-parse HEAD)" > $name/version.txt
-        date -u >> $name/version.txt
-        zip -r $name.zip $name
-        echo "ARTIFACT=$name.zip" >> $GITHUB_ENV
+        # the same script a Mac user runs by hand
+        sh .github/asv-macos-build.sh
+        echo "ARTIFACT=$(ls hatari-asv-*-macos-arm64.zip)" >> $GITHUB_ENV
     - uses: actions/upload-artifact@v7
       with:
         name: macos-arm64
