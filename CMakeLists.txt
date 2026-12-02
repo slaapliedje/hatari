@@ -14,7 +14,7 @@ endif(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
 project(Hatari C)
 enable_testing()
 
-set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 include(CheckIncludeFiles)
 include(CheckFunctionExists)
@@ -438,7 +438,7 @@ endif()
 # Create config.h and recurse into subdirs:
 # #########################################
 
-configure_file(${CMAKE_SOURCE_DIR}/cmake/config-cmake.h
+configure_file(${PROJECT_SOURCE_DIR}/cmake/config-cmake.h
 		${CMAKE_BINARY_DIR}/config.h)
 
 add_subdirectory(src)
