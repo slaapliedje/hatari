@@ -1381,6 +1381,58 @@ static void IKBD_DuplicateMouseFireButtons(void)
  * In case DeltaX or DeltaY are more than 127 units, we send the position
  * using several packets (with a while loop)
  */
+/*
+ * The host pointer's absolute position, 0..65535 over the emulated screen
+ * (--mouse-abs): a touch screen, a tablet, or just the host mouse. While
+ * the emulated machine has not put the IKBD into absolute mode itself,
+ * every change goes out as an unsolicited absolute position report (0xF7,
+ * button changes, X, Y) instead of relative packets. A real IKBD never
+ * sends 0xF7 unasked; Atari System V's X server treats the report as the
+ * place to warp its pointer to (sp1 xserver-r6, atwIo.c).
+ */
+static struct {
+	int x, y;
+	bool valid, changed;
+} HostAbs;
+
+void IKBD_SetHostPointer(int x, int y)
+{
+	if (x < 0) x = 0;
+	if (y < 0) y = 0;
+	if (x > 65535) x = 65535;
+	if (y > 65535) y = 65535;
+	if (!HostAbs.valid || x != HostAbs.x || y != HostAbs.y)
+	{
+		HostAbs.x = x;
+		HostAbs.y = y;
+		HostAbs.valid = true;
+		HostAbs.changed = true;
+	}
+}
+
+static void IKBD_SendHostAbsPacket(void)
+{
+	uint8_t chg = 0;
+
+	/* the relative motion is not wanted: the position says it all */
+	KeyboardProcessor.Mouse.DeltaX = KeyboardProcessor.Mouse.DeltaY = 0;
+	if (!IKBD_ButtonsEqual(Keyboard.bOldRButtonDown, Keyboard.bRButtonDown))
+		chg |= Keyboard.bRButtonDown ? 0x01 : 0x02;
+	if (!IKBD_ButtonsEqual(Keyboard.bOldLButtonDown, Keyboard.bLButtonDown))
+		chg |= Keyboard.bLButtonDown ? 0x04 : 0x08;
+	if (!HostAbs.valid || (!HostAbs.changed && !chg))
+		return;
+	if (!IKBD_OutputBuffer_CheckFreeCount(6))
+		return;
+	IKBD_Cmd_Return_Byte(0xf7);
+	IKBD_Cmd_Return_Byte(chg);
+	IKBD_Cmd_Return_Byte(HostAbs.x >> 8);
+	IKBD_Cmd_Return_Byte(HostAbs.x & 0xff);
+	IKBD_Cmd_Return_Byte(HostAbs.y >> 8);
+	IKBD_Cmd_Return_Byte(HostAbs.y & 0xff);
+	HostAbs.changed = false;
+}
+
 static void IKBD_SendRelMousePacket(void)
 {
 	int ByteRelX,ByteRelY;
@@ -1709,7 +1761,12 @@ static void IKBD_SendAutoKeyboardCommands(void)
 		IKBD_SendAutoJoysticks();
 	/* Send automatic relative mouse positions(absolute are not send automatically) */
 	if (KeyboardProcessor.MouseMode==AUTOMODE_MOUSEREL)
-		IKBD_SendRelMousePacket();
+	{
+		if (ConfigureParams.Keyboard.bAbsolutePointer)
+			IKBD_SendHostAbsPacket();
+		else
+			IKBD_SendRelMousePacket();
+	}
 	/* Send cursor key directions for movements */
 	else if (KeyboardProcessor.MouseMode==AUTOMODE_MOUSECURSOR)
 		IKBD_SendCursorMousePacket();

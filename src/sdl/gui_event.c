@@ -224,6 +224,14 @@ void GuiEvent_EventHandler(void)
 
 		 case SDL_MOUSEMOTION:               /* Read/Update internal mouse position */
 			GuiEvent_HandleMouseMotion(event.motion.xrel, event.motion.yrel);
+			if (ConfigureParams.Keyboard.bAbsolutePointer && sdlWindow)
+			{
+				int ww, wh;
+				SDL_GetWindowSize(sdlWindow, &ww, &wh);
+				if (ww > 1 && wh > 1)
+					IKBD_SetHostPointer((int)event.motion.x * 65535 / (ww - 1),
+					                    (int)event.motion.y * 65535 / (wh - 1));
+			}
 			bContinueProcessing = true;
 			break;
 

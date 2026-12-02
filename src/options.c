@@ -101,6 +101,7 @@ typedef enum {
 	OPT_FRAMESKIPS,
 	OPT_SLOWDOWN,
 	OPT_MOUSE_WARP,
+	OPT_MOUSE_ABS,
 	OPT_STATUSBAR,
 	OPT_DRIVE_LED,
 	OPT_MAXWIDTH,
@@ -311,6 +312,8 @@ static const opt_t HatariOptions[] = {
 	  "<int>", "VBL wait time multiplier (1-30, default 1)" },
 	{ OPT_MOUSE_WARP, NULL, "--mousewarp",
 	  "<bool>", "Center host mouse on reset & resolution changes" },
+	{ OPT_MOUSE_ABS, NULL, "--mouse-abs",
+	  "<bool>", "Report the host pointer to the emulated machine as IKBD absolute positions (0xF7, 0..65535) whenever it has not asked for absolute mode itself: touch screens and tablets for Atari System V's X server" },
 	{ OPT_STATUSBAR, NULL, "--statusbar",
 	  "<bool>", "Show statusbar (floppy leds etc)" },
 	{ OPT_DRIVE_LED,   NULL, "--drive-led",
@@ -1406,6 +1409,10 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 
 		case OPT_MOUSE_WARP:
 			ok = Opt_Bool(arg, OPT_MOUSE_WARP, &ConfigureParams.Screen.bMouseWarp);
+			break;
+
+		case OPT_MOUSE_ABS:
+			ok = Opt_Bool(arg, OPT_MOUSE_ABS, &ConfigureParams.Keyboard.bAbsolutePointer);
 			break;
 
 		case OPT_STATUSBAR:

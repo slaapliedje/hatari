@@ -119,6 +119,7 @@ typedef struct
   int nKbdLayout;
   int nLanguage;
   char szMappingFileName[FILENAME_MAX];
+  bool bAbsolutePointer;          /* host pointer reported as IKBD absolute positions (0xF7) */
 } CNF_KEYBOARD;
 
 
