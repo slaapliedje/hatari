@@ -3158,6 +3158,8 @@ static bool GemDOS_SFirst(uint32_t Params)
 
 	if (fsdir == NULL)
 	{
+		LOG_TRACE(TRACE_OS_GEMDOS, "GEMDOS Fsfirst: opendir(%s) failed: %s\n",
+			  InternalDTAs[useidx].path, strerror(errno));
 		Regs[REG_D0] = GEMDOS_EPTHNF;        /* Path not found */
 		return true;
 	}
@@ -3168,6 +3170,8 @@ static bool GemDOS_SFirst(uint32_t Params)
 	/* File (directory actually) not found */
 	if (count < 0)
 	{
+		LOG_TRACE(TRACE_OS_GEMDOS, "GEMDOS Fsfirst: scandir(%s) failed: %s\n",
+			  InternalDTAs[useidx].path, strerror(errno));
 		Regs[REG_D0] = GEMDOS_EFILNF;
 		return true;
 	}
@@ -3202,6 +3206,8 @@ static bool GemDOS_SFirst(uint32_t Params)
 	/* No files of that match, return error code */
 	if (j==0)
 	{
+		LOG_TRACE(TRACE_OS_GEMDOS, "GEMDOS Fsfirst: none of %d entries in %s match '%s'\n",
+			  count, InternalDTAs[useidx].path, dirmask);
 		free(files);
 		InternalDTAs[useidx].found = NULL;
 		Regs[REG_D0] = GEMDOS_EFILNF;        /* File not found */
