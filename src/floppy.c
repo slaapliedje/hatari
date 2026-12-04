@@ -653,6 +653,55 @@ bool Floppy_InsertDiskIntoDrive(int Drive)
 
 /*-----------------------------------------------------------------------*/
 /**
+ * Save the disk in the drive back to its image file if its contents have
+ * been changed. The disk stays in the drive (a front end can call this when
+ * it may be terminated without notice, e.g. when an Android app is paused).
+ */
+void Floppy_SaveDisk(int Drive)
+{
+	bool bSaved = false;
+	char *psFileName = EmulationDrives[Drive].sFileName;
+
+	if (!EmulationDrives[Drive].bDiskInserted)
+		return;
+
+	if (EmulationDrives[Drive].bContentsChanged)
+	{
+		/* Is OK to save image (if boot-sector is bad, don't allow a save) */
+		if (EmulationDrives[Drive].bOKToSave)
+		{
+			/* Save as .MSA, .ST, .DIM, .IPF or .STX image? */
+			if (MSA_FileNameIsMSA(psFileName, true))
+				bSaved = MSA_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (ST_FileNameIsST(psFileName, true))
+				bSaved = ST_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (DIM_FileNameIsDIM(psFileName, true))
+				bSaved = DIM_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (IPF_FileNameIsIPF(psFileName, true))
+				bSaved = IPF_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (STX_FileNameIsSTX(psFileName, true))
+				bSaved = STX_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (SCP_FileNameIsSCP(psFileName, true))
+				bSaved = SCP_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (KFS_FileNameIsKFS(psFileName, true))
+				bSaved = KFS_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			else if (Archive_FileNameIsSupported(psFileName))
+				bSaved = Archive_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
+			if (bSaved)
+			{
+				EmulationDrives[Drive].bContentsChanged = false;
+				Log_Printf(LOG_INFO, "Updated the contents of floppy image '%s'.", psFileName);
+			}
+			else
+				Log_Printf(LOG_INFO, "Writing of this format failed or not supported, discarded the contents\n of floppy image '%s'.", psFileName);
+		} else
+			Log_Printf(LOG_INFO, "Writing not possible, discarded the contents of floppy image\n '%s'.", psFileName);
+	}
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
  * Eject disk from floppy drive, save contents back to PCs hard-drive if
  * they have been changed.
  * Return true if there was something to eject.
@@ -664,39 +713,7 @@ bool Floppy_EjectDiskFromDrive(int Drive)
 	/* Does our drive have a disk in? */
 	if (EmulationDrives[Drive].bDiskInserted)
 	{
-		bool bSaved = false;
-		char *psFileName = EmulationDrives[Drive].sFileName;
-
-		/* OK, has contents changed? If so, need to save */
-		if (EmulationDrives[Drive].bContentsChanged)
-		{
-			/* Is OK to save image (if boot-sector is bad, don't allow a save) */
-			if (EmulationDrives[Drive].bOKToSave)
-			{
-				/* Save as .MSA, .ST, .DIM, .IPF or .STX image? */
-				if (MSA_FileNameIsMSA(psFileName, true))
-					bSaved = MSA_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (ST_FileNameIsST(psFileName, true))
-					bSaved = ST_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (DIM_FileNameIsDIM(psFileName, true))
-					bSaved = DIM_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (IPF_FileNameIsIPF(psFileName, true))
-					bSaved = IPF_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (STX_FileNameIsSTX(psFileName, true))
-					bSaved = STX_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (SCP_FileNameIsSCP(psFileName, true))
-					bSaved = SCP_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (KFS_FileNameIsKFS(psFileName, true))
-					bSaved = KFS_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				else if (Archive_FileNameIsSupported(psFileName))
-					bSaved = Archive_WriteDisk(Drive, psFileName, EmulationDrives[Drive].pBuffer, EmulationDrives[Drive].nImageBytes);
-				if (bSaved)
-					Log_Printf(LOG_INFO, "Updated the contents of floppy image '%s'.", psFileName);
-				else
-					Log_Printf(LOG_INFO, "Writing of this format failed or not supported, discarded the contents\n of floppy image '%s'.", psFileName);
-			} else
-				Log_Printf(LOG_INFO, "Writing not possible, discarded the contents of floppy image\n '%s'.", psFileName);
-		}
+		Floppy_SaveDisk(Drive);
 
 		/* Inform user that disk has been ejected! */
 		Log_Printf(LOG_INFO, "Floppy %c: has been removed from drive.",
