@@ -12,10 +12,18 @@ on:
     tags:
     - asv-*
   workflow_dispatch:
+    inputs:
+      rebuild_macos_for:
+        description: >-
+          Rebuild only the macOS zip of this asv-* release from its tagged
+          source with the current macOS scripts, and replace it on the release
+        required: false
+        default: ""
 
 jobs:
 
   linux:
+    if: ${{ !inputs.rebuild_macos_for }}
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v6
@@ -51,6 +59,7 @@ jobs:
         path: ${{ env.ARTIFACT }}
 
   windows:
+    if: ${{ !inputs.rebuild_macos_for }}
     runs-on: windows-latest
     defaults:
       run:
@@ -117,6 +126,12 @@ jobs:
     - uses: actions/checkout@v6
       with:
         fetch-depth: 0
+        ref: ${{ inputs.rebuild_macos_for || github.ref }}
+    - name: Use the current macOS scripts on the tagged source
+      if: ${{ inputs.rebuild_macos_for }}
+      run: |
+        git checkout ${{ github.sha }} -- .github/asv-macos-build.sh .github/asv-macos-deps.sh
+        git status --short
     - name: Install the build tools via brew
       run: |
         brew update
@@ -137,6 +152,41 @@ jobs:
       with:
         name: macos-arm64-${{ matrix.image }}
         path: ${{ env.ARTIFACT }}
+
+  replace-macos-asset:
+    # a manual run with rebuild_macos_for=asv-...: the release's old macOS zip
+    # (built from Homebrew bottles, so needing the runner's macOS) makes way
+    # for the one just built from source for macOS 11 and up
+    if: ${{ inputs.rebuild_macos_for }}
+    needs: macos
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v7
+      with:
+        path: dist
+        merge-multiple: true
+    - name: Replace the macOS zip on the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.rebuild_macos_for }}
+      run: |
+        ls -l dist
+        new=$(ls dist/hatari-asv-*-macos*plus-arm64.zip | head -1)
+        test -n "$new"
+        for old in $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -E 'macos.*\.zip$'); do
+          [ "$old" = "$(basename "$new")" ] || gh release delete-asset "$TAG" "$old" -R "$GITHUB_REPOSITORY" -y
+        done
+        gh release upload "$TAG" "$new" -R "$GITHUB_REPOSITORY" --clobber
+        gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+        grep -q 'rebuilt from source for macOS 11' notes.md || cat >> notes.md <<NOTE
+
+        **macOS zip replaced $(date -u +%Y-%m-%d):** the original was built from
+        Homebrew libraries and only ran on the macOS that built it (26); this one
+        is built from source for macOS 11 and up, as its name says.
+        NOTE
+        gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
 
   release:
     # publishes once Linux and Windows are built; the macOS zips are attached
