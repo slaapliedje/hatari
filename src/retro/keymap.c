@@ -19,6 +19,8 @@ const char Keymap_fileid[] = "Hatari keymap.c";
 #include "configuration.h"
 #include "ikbd.h"
 #include "log.h"
+#include "nvram.h"
+#include "tos.h"
 
 /* if not able to map */
 #define ST_NO_SCANCODE 0xff
@@ -167,13 +169,155 @@ static uint8_t Keymap_SymbolicToStScanCode_default(unsigned int hostkey)
 }
 
 
+static uint8_t (*Keymap_SymbolicToStScanCode)(unsigned int symkey) =
+		Keymap_SymbolicToStScanCode_default;
+
+static uint8_t Keymap_SymbolicToStScanCode_US(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_MINUS: return 0x0C;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_DE(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_HASH: return 0x29;
+	 case RETROK_PLUS: return 0x1B;
+	 case RETROK_SLASH: return 0x65;
+	 case RETROK_y: return 0x2C;
+	 case RETROK_z: return 0x15;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_FR(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_QUOTE: return 0x05;
+	 case RETROK_LEFTPAREN: return 0x06;
+	 case RETROK_RIGHTPAREN: return 0x0c;
+	 case RETROK_COMMA: return 0x32;
+	 case RETROK_MINUS: return 0x0D;
+	 case RETROK_SEMICOLON: return 0x33;
+	 case RETROK_EQUALS: return 0x35;
+	 case RETROK_CARET: return 0x1A;
+	 case RETROK_a: return 0x10;
+	 case RETROK_m: return 0x27;
+	 case RETROK_q: return 0x1E;
+	 case RETROK_w: return 0x2C;
+	 case RETROK_z: return 0x11;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_UK(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_MINUS: return 0x0C;
+	 case RETROK_BACKSLASH: return 0x60;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_ES(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_MINUS: return 0x0C;
+	 case RETROK_SEMICOLON: return 0x28;
+	 case RETROK_BACKQUOTE: return 0x1B;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_IT(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_QUOTE: return 0x0C;
+	 case RETROK_PLUS: return 0x1B;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_SE(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_QUOTE: return 0x29;
+	 case RETROK_PLUS: return 0x0C;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+/* Mapping for both, French and German variant of Swiss keyboard */
+static uint8_t Keymap_SymbolicToStScanCode_CH(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_CARET: return 0x0D;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_NO(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_QUOTE: return 0x29;
+	 case RETROK_PLUS: return 0x0C;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_DK(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_QUOTE: return 0x0D;
+	 case RETROK_PLUS: return 0x0C;
+	 case RETROK_ASTERISK: return 0x1B;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_NL(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_MINUS: return 0x0C;
+	 case RETROK_BACKSLASH: return 0x60;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+static uint8_t Keymap_SymbolicToStScanCode_CZ(unsigned int symkey)
+{
+	switch (symkey)
+	{
+	 case RETROK_HASH: return 0x29;
+	 case RETROK_QUOTE: return 0x0D;
+	 case RETROK_EQUALS: return 0x0C;
+	 case RETROK_y: return 0x2C;
+	 case RETROK_z: return 0x15;
+	 default: return Keymap_SymbolicToStScanCode_default(symkey);
+	}
+}
+
+
 static RETRO_CALLCONV
 void Keymap_Callback(bool down, unsigned int keycode, uint32_t character,
                      uint16_t modifiers)
 {
 	uint8_t STScanCode;
 
-	STScanCode = Keymap_SymbolicToStScanCode_default(keycode);
+	STScanCode = Keymap_SymbolicToStScanCode(keycode);
 	if (STScanCode != ST_NO_SCANCODE)
 	{
 		if (down)
@@ -258,6 +402,47 @@ const char *Keymap_GetKeyName(int keycode)
  */
 void Keymap_SetCountry(int countrycode)
 {
+	uint8_t (*func)(unsigned int hostkey);
+
+	/* Prefer keyboard layout selected by user */
+	if (ConfigureParams.Keyboard.nKbdLayout >= 0 &&
+	    ConfigureParams.Keyboard.nKbdLayout <= 31)
+	{
+		countrycode = ConfigureParams.Keyboard.nKbdLayout;
+	}
+	else if (countrycode == TOS_LANG_ALL)
+	{
+		if (NvRam_Present())
+		{
+			countrycode = NvRam_GetKbdLayoutCode();
+		}
+		else if (ConfigureParams.Keyboard.nCountryCode >= 0 &&
+		         ConfigureParams.Keyboard.nCountryCode <= 31)
+		{
+			countrycode = ConfigureParams.Keyboard.nCountryCode;
+		}
+	}
+
+	switch (countrycode)
+	{
+	 case TOS_LANG_US:    func = Keymap_SymbolicToStScanCode_US; break;
+	 case TOS_LANG_DE:    func = Keymap_SymbolicToStScanCode_DE; break;
+	 case TOS_LANG_FR:    func = Keymap_SymbolicToStScanCode_FR; break;
+	 case TOS_LANG_UK:    func = Keymap_SymbolicToStScanCode_UK; break;
+	 case TOS_LANG_ES:    func = Keymap_SymbolicToStScanCode_ES; break;
+	 case TOS_LANG_IT:    func = Keymap_SymbolicToStScanCode_IT; break;
+	 case TOS_LANG_FI:    /* Finish seems to be the same as Swedish */
+	 case TOS_LANG_SE:    func = Keymap_SymbolicToStScanCode_SE; break;
+	 case TOS_LANG_CH_FR:
+	 case TOS_LANG_CH_DE: func = Keymap_SymbolicToStScanCode_CH; break;
+	 case TOS_LANG_NO:    func = Keymap_SymbolicToStScanCode_NO; break;
+	 case TOS_LANG_DK:    func = Keymap_SymbolicToStScanCode_DK; break;
+	 case TOS_LANG_NL:    func = Keymap_SymbolicToStScanCode_NL; break;
+	 case TOS_LANG_CS:    func = Keymap_SymbolicToStScanCode_CZ; break;
+	 default: func = Keymap_SymbolicToStScanCode_default; break;
+	}
+
+	Keymap_SymbolicToStScanCode = func;
 }
 
 
