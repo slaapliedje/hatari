@@ -157,7 +157,10 @@ jobs:
     # a manual run with rebuild_macos_for=asv-...: the release's old macOS zip
     # (built from Homebrew bottles, so needing the runner's macOS) makes way
     # for the one just built from source for macOS 11 and up
-    if: ${{ inputs.rebuild_macos_for }}
+    # one built zip is enough: run even when the other image's job got no
+    # runner (GitHub's macOS pools starve independently); the step itself
+    # fails if no zip was built
+    if: ${{ !cancelled() && inputs.rebuild_macos_for }}
     needs: macos
     runs-on: ubuntu-24.04
     permissions:
