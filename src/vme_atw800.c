@@ -636,6 +636,29 @@ bool	ATW800_UseCardScreen ( void )
 
 
 /**
+ * The card shows a picture: video enabled and, in the LUT depths, a LUT
+ * that isn't all zero. Xatw's atwDisplayOff (the last server exiting)
+ * leaves the enable bit set and blanks with an all-zero LUT instead, so
+ * the enable bit alone doesn't say an X server is up.
+ */
+bool	ATW800_ShowsPicture ( void )
+{
+	const uint16_t *lut;
+	int i;
+
+	if ( !ATW800_UseCardScreen() )
+		return false;
+	if ( VTG_CTRL_DEPTH ( AtwVtg[VTG_CTRL] ) >= 2 )
+		return true;			/* direct colour: no LUT */
+	lut = ( AtwVtg[VTG_CTRL] & 0x40 ) ? AtwLutT : AtwLut;
+	for ( i = 0 ; i < 256 ; i++ )
+		if ( lut[i] )
+			return true;
+	return false;
+}
+
+
+/**
  * Render the card frame whole, once per VBL (same scheme as
  * ET4000_Render). Depths: 1bpp and 8bpp through the LUT, and the two
  * direct-colour codes:

@@ -15,6 +15,7 @@
 #include "conv_st.h"
 #include "gui_event.h"
 #include "ikbd.h"
+#include "vme_atw800.h"
 #include "log.h"
 #include "main_retro.h"
 #include "screen.h"
@@ -178,8 +179,14 @@ static void GuiEvent_HandlePointer(bool relative_moved)
 		return;
 	}
 
-	/* No GEM to steer, but a guest that reads absolute reports */
-	if (!GuiEvent_PointerRelative && la == 0)
+	/* No GEM to steer, but a guest that reads absolute reports: Atari
+	 * System V's Xatw, which runs only on the ATW800/2 card and reads
+	 * the raw IKBD stream while its screen is up. Anything else there
+	 * (the console, the stock X server on the TT shifter) gets the bytes
+	 * through the kernel keyboard driver, which takes them for keys.
+	 * Not covered: Xatw's keyboard loan (Ctrl+Alt+F10), which gives the
+	 * console the keyboard while the card still shows X. */
+	if (!GuiEvent_PointerRelative && la == 0 && ATW800_ShowsPicture())
 	{
 		GuiEvent_AbsReport(((int)px + 0x7fff) * 65535u / 0xfffe,
 		                   ((int)py + 0x7fff) * 65535u / 0xfffe, pressed);
