@@ -27,10 +27,11 @@ export MACOSX_DEPLOYMENT_TARGET=$MIN
 export PKG_CONFIG_LIBDIR=$prefix/lib/pkgconfig
 export PKG_CONFIG_PATH=
 NCPU=$(sysctl -n hw.ncpu)
+# no install rpath: dylibbundler rewrites every load path anyway, and a
+# baked-in $prefix/lib only made its install_name_tool calls complain
 CMAKE_COMMON="-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$prefix \
 	-DCMAKE_PREFIX_PATH=$prefix -DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local \
-	-DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN -DCMAKE_OSX_ARCHITECTURES=$ARCH \
-	-DCMAKE_INSTALL_RPATH=$prefix/lib -DCMAKE_MACOSX_RPATH=ON"
+	-DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN -DCMAKE_OSX_ARCHITECTURES=$ARCH"
 
 # fetch NAME URL SHA256: into dl_cache, verified
 fetch() {
@@ -88,13 +89,19 @@ unpack libpng-$PNG.tar.xz libpng-$PNG
 cmake_build libpng-$PNG -DPNG_SHARED=ON -DPNG_STATIC=OFF -DPNG_FRAMEWORK=OFF \
 	-DPNG_TESTS=OFF -DPNG_TOOLS=OFF -DPNG_EXECUTABLES=OFF
 
+# (the 2.0.8 release still says VERSION 2.0.7 in its CMakeLists, so the
+# dylib is named libportmidi.2.0.7; the sources are 2.0.8)
 unpack portmidi-$PORTMIDI.tar.gz portmidi-$PORTMIDI
 cmake_build portmidi-$PORTMIDI -DBUILD_SHARED_LIBS=ON -DBUILD_PORTMIDI_TESTS=OFF
 
+# capstone's CMakeLists overrides CMAKE_OSX_ARCHITECTURES with a universal
+# build unless told otherwise through cibuildwheel's ARCHFLAGS
 unpack capstone-$CAPSTONE.tar.gz capstone-$CAPSTONE
+export ARCHFLAGS="-arch $ARCH"
 cmake_build capstone-$CAPSTONE -DBUILD_SHARED_LIBS=ON -DCAPSTONE_BUILD_TESTS=OFF \
 	-DCAPSTONE_BUILD_CSTOOL=OFF -DCAPSTONE_ARCHITECTURE_DEFAULT=OFF \
 	-DCAPSTONE_M68K_SUPPORT=ON -DCAPSTONE_INSTALL=ON
+unset ARCHFLAGS
 
 # glib: pcre2, libffi and the libintl stand-in come from meson's wrapdb
 # (downloaded at setup) and are linked in statically, so the bundle gets
