@@ -118,7 +118,7 @@ jobs:
       run: |
         # the same script a Mac user runs by hand
         sh .github/asv-macos-build.sh
-        echo "ARTIFACT=$(ls hatari-asv-*-macos-arm64.zip)" >> $GITHUB_ENV
+        echo "ARTIFACT=$(ls hatari-asv-*-macos*-arm64.zip)" >> $GITHUB_ENV
     - uses: actions/upload-artifact@v7
       with:
         name: macos-arm64
