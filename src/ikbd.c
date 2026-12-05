@@ -81,6 +81,7 @@ const char IKBD_fileid[] = "Hatari ikbd.c";
 #include "main.h"
 #include "configuration.h"
 #include "ikbd.h"
+#include "vme_atw800.h"
 #include "cycles.h"
 #include "cycInt.h"
 #include "gui_event.h"
@@ -1762,7 +1763,11 @@ static void IKBD_SendAutoKeyboardCommands(void)
 	/* Send automatic relative mouse positions(absolute are not send automatically) */
 	if (KeyboardProcessor.MouseMode==AUTOMODE_MOUSEREL)
 	{
-		if (ConfigureParams.Keyboard.bAbsolutePointer)
+		/* absolute reports only while Xatw shows a picture on the
+		 * ATW800/2: it is the only reader that understands them, and
+		 * TOS, the System V boot loader (which stops its autoboot on
+		 * the bytes) and the console's keyboard driver would not */
+		if (ConfigureParams.Keyboard.bAbsolutePointer && ATW800_ShowsPicture())
 			IKBD_SendHostAbsPacket();
 		else
 			IKBD_SendRelMousePacket();
