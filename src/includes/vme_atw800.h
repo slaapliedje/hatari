@@ -21,6 +21,7 @@ extern uint8_t ATW800_ReadByte(uint32_t offset);
 extern void ATW800_WriteByte(uint32_t offset, uint8_t val);
 
 extern bool ATW800_UseCardScreen(void);
+extern bool ATW800_ShowsPicture(void);
 extern void ATW800_Render(void);
 
 extern void ATW800_T425_InterruptHandler(void);
