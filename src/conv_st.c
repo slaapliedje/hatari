@@ -414,7 +414,7 @@ void ConvST_Refresh(bool force_flip)
 		ET4000_Render();
 		return;
 	}
-	if (ATW800_UseCardScreen())
+	if (ATW800_CardScreenWanted())
 	{
 		ATW800_Render();
 		return;

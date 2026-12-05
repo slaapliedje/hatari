@@ -22,6 +22,12 @@ extern void ATW800_WriteByte(uint32_t offset, uint8_t val);
 
 extern bool ATW800_UseCardScreen(void);
 extern bool ATW800_ShowsPicture(void);
+extern bool ATW800_CardScreenWanted(void);
+
+#define ATW800_SCREEN_AUTO	0
+#define ATW800_SCREEN_ATARI	1
+#define ATW800_SCREEN_CARD	2
+extern int ATW800_ScreenChoice;
 extern void ATW800_Render(void);
 
 extern void ATW800_T425_InterruptHandler(void);

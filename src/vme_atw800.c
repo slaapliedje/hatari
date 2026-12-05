@@ -623,6 +623,10 @@ static void ATW800_RecalcHostPalette ( void )
 }
 
 
+/* Which output the Hatari screen shows: ATW800_SCREEN_AUTO, _ATARI or
+ * _CARD. A front end may set it at any time; it is read once a frame. */
+int	ATW800_ScreenChoice = ATW800_SCREEN_AUTO;
+
 bool	ATW800_UseCardScreen ( void )
 {
 	if ( !pAtwVram )
@@ -655,6 +659,26 @@ bool	ATW800_ShowsPicture ( void )
 		if ( lut[i] )
 			return true;
 	return false;
+}
+
+
+/**
+ * Whether the Hatari screen shows the card rather than the Atari's own
+ * video. Automatic follows ATW800_ShowsPicture(), not the enable bit
+ * alone, so that the console comes back when the last X server exits
+ * (Xatw leaves the card enabled with an all-zero LUT).
+ */
+bool	ATW800_CardScreenWanted ( void )
+{
+	switch ( ATW800_ScreenChoice )
+	{
+	 case ATW800_SCREEN_ATARI:
+		return false;
+	 case ATW800_SCREEN_CARD:
+		return ATW800_UseCardScreen();
+	 default:
+		return ATW800_ShowsPicture();
+	}
 }
 
 
