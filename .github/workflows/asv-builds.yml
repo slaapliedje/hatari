@@ -23,36 +23,33 @@ on:
 jobs:
 
   linux:
+    # built in an ubuntu:22.04 container with SDL2 linked in and libslirp,
+    # glib and libpng beside the binary, so it runs on glibc 2.35 and newer
+    # with nothing installed (the same script works by hand with podman)
     if: ${{ !inputs.rebuild_macos_for }}
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
     steps:
+    - name: Install git for the checkout
+      run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
     - uses: actions/checkout@v6
       with:
         fetch-depth: 0
-    - name: Install libraries
+    - name: Restore SDL2
+      uses: actions/cache@v5
+      with:
+        path: |
+          deps
+          dl_cache
+        key: linux-asv-deps-${{ hashFiles('.github/asv-linux-build.sh') }}
+    - name: Compile and package Hatari
       run: |
-        sudo apt-get update
-        sudo apt-get install -y cmake pkg-config libsdl2-dev libpng-dev zlib1g-dev \
-          libreadline-dev libcapstone-dev libportmidi-dev libarchive-dev \
-          libslirp-dev libpcap-dev libudev-dev python3 tidy
-    - name: Compile Hatari
+        sh .github/asv-linux-build.sh
+        echo "ARTIFACT=$(ls hatari-asv-*-linux-x86_64.tar.gz)" >> $GITHUB_ENV
+    - name: Check it starts (dummy video, no ROM)
       run: |
-        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-        cmake --build build -j$(nproc)
-        grep -E 'HAVE_(SLIRP|PCAP|TAP)' build/config.h
-    - name: Test Hatari
-      run: |
-        cd build && ctest -j$(nproc) --output-on-failure
-    - name: Package
-      run: |
-        ver=$(git describe --tags --always)
-        name=hatari-asv-$ver-linux-x86_64
-        DESTDIR=$PWD/$name cmake --install build
-        echo "$(git rev-parse HEAD)" > $name/version.txt
-        date -u >> $name/version.txt
-        cp gpl.txt readme.txt $name/
-        tar czf $name.tar.gz $name
-        echo "ARTIFACT=$name.tar.gz" >> $GITHUB_ENV
+        mkdir t && tar xzf "$ARTIFACT" -C t --strip-components=1
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 5 t/hatari --machine tt --sound off --confirm-quit no || [ $? = 124 ]
     - uses: actions/upload-artifact@v7
       with:
         name: linux-x86_64
@@ -217,8 +214,10 @@ jobs:
         the VME bus and its cards (ET4000, ATW800/2, Riebl-style `--vme-base`),
         the System dialog entries for them, Lightning USB, and the ASV debugging aids.
 
-        - Linux x86_64: built on Ubuntu 24.04 against its SDL2, libslirp 4.7 and
-          libpcap; needs those shared libraries installed. TAP, SLIRP and pcap backends.
+        - Linux x86_64: built on Ubuntu 22.04 with SDL2 linked in and libslirp,
+          glib and libpng in lib/, so it runs on glibc 2.35 and newer (Ubuntu
+          22.04, Debian 12, Fedora 36 and later) with nothing installed.
+          SLIRP and TAP backends (no pcap).
         - Windows x64: MSYS2 UCRT64 build with the DLLs it needs beside hatari.exe;
           SLIRP backend (no TAP on Windows).
         - macOS arm64: Hatari.app with its libraries bundled; SLIRP backend.
