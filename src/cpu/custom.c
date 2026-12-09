@@ -15,6 +15,8 @@
 #include "options_cpu.h"
 #include "events.h"
 #include "custom.h"
+#include "configuration.h"
+extern int nStBusWaitNow;	/* m68000.c */
 #include "newcpu.h"
 #include "main.h"
 #include "cpummu.h"
@@ -268,6 +270,11 @@ void wait_cpu_cycle_write (uaecptr addr, int mode, uae_u32 v)
 }
 
 
+/* An access to ST-RAM or IO takes the bus's time, not the CPU's: at 50 MHz
+ * (an accelerated 030, see adjust_cycles() in newcpu.c) it keeps the machine's
+ * 32 MHz cycles, plus nStBusWaitNow of them for the slower bus */
+#define HATARI_BUS_UNIT ( ConfigureParams.System.nCpuFreq == 50 ? CYCLE_UNIT / 2 : cpucycleunit )
+
 uae_u32 wait_cpu_cycle_read_ce020 (uaecptr addr, int mode)
 {
 	uae_u32 v = 0;
@@ -331,7 +338,7 @@ uae_u32 wait_cpu_cycle_read_ce020 (uaecptr addr, int mode)
 //	if ( bus_pos )
 	{
 //		fprintf ( stderr , "mem wait read %x %d %lu %lu\n" , addr , mode , currcycle / cpucycleunit , currcycle );
-		x_do_cycles ((4-bus_pos)*cpucycleunit);
+		x_do_cycles ((4-bus_pos)*HATARI_BUS_UNIT);
 //		fprintf ( stderr , "mem wait read after %x %d %lu %lu\n" , addr , mode , currcycle / cpucycleunit , currcycle );
 	}
 
@@ -356,7 +363,7 @@ uae_u32 wait_cpu_cycle_read_ce020 (uaecptr addr, int mode)
 	}
 
 //fprintf ( stderr , "wait read3 ce020 %lu %lu\n" , currcycle / cpucycleunit , currcycle );
-	x_do_cycles_post (3*cpucycleunit, v);
+	x_do_cycles_post (3*HATARI_BUS_UNIT + nStBusWaitNow*(CYCLE_UNIT/2), v);
 //fprintf ( stderr , "wait read4 ce020 %lu %lu\n" , currcycle / cpucycleunit , currcycle );
 
 #endif						/* WINUAE_FOR_HATARI */
@@ -409,7 +416,7 @@ void wait_cpu_cycle_write_ce020 (uaecptr addr, int mode, uae_u32 v)
 //	if ( bus_pos )
 	{
 //		fprintf ( stderr , "mem wait read %x %d %lu %lu\n" , addr , mode , currcycle / cpucycleunit , currcycle );
-		x_do_cycles ((4-bus_pos)*cpucycleunit);
+		x_do_cycles ((4-bus_pos)*HATARI_BUS_UNIT);
 //		fprintf ( stderr , "mem wait read after %x %d %lu %lu\n" , addr , mode , currcycle / cpucycleunit , currcycle );
 	}
 
@@ -423,7 +430,7 @@ void wait_cpu_cycle_write_ce020 (uaecptr addr, int mode, uae_u32 v)
 		put_byte (addr, v);
 
 //fprintf ( stderr , "wait read3 ce020 %lu %lu\n" , currcycle / cpucycleunit , currcycle );
-	x_do_cycles_post (3*cpucycleunit, v);
+	x_do_cycles_post (3*HATARI_BUS_UNIT + nStBusWaitNow*(CYCLE_UNIT/2), v);
 //fprintf ( stderr , "wait read4 ce020 %lu %lu\n" , currcycle / cpucycleunit , currcycle );
 
 #endif						/* WINUAE_FOR_HATARI */

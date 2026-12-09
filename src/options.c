@@ -22,6 +22,7 @@ const char Options_fileid[] = "Hatari options.c";
 #include "main.h"
 #include "version.h"
 #include "options.h"
+#include "m68000.h"
 #include "configuration.h"
 #include "conv_st.h"
 #include "console.h"
@@ -194,6 +195,7 @@ typedef enum {
 
 	OPT_CPULEVEL,		/* CPU options */
 	OPT_CPUCLOCK,
+	OPT_ST_BUS_WAIT,
 	OPT_COMPATIBLE,
 	OPT_CPU_DATA_CACHE,
 	OPT_CPU_CYCLE_EXACT,
@@ -499,7 +501,9 @@ static const opt_t HatariOptions[] = {
 	{ OPT_CPULEVEL,  NULL, "--cpulevel",
 	  "<x>", "Set the CPU type (x => 680x0) (EmuTOS/TOS 2.06 only!)" },
 	{ OPT_CPUCLOCK,  NULL, "--cpuclock",
-	  "<int>", "Set the CPU clock (8/16/32)" },
+	  "<int>", "Set the CPU clock (8/16/32/50)" },
+	{ OPT_ST_BUS_WAIT, NULL, "--st-bus-wait",
+	  "<int>", "Extra cycles per 16-bit ST-RAM access (cycle-exact mode; default 4 at 50 MHz, else 0)" },
 	{ OPT_COMPATIBLE, NULL, "--compatible",
 	  "<bool>", "Use (more compatible) prefetch mode for CPU" },
 	{ OPT_CPU_DATA_CACHE, NULL, "--data-cache",
@@ -2072,16 +2076,23 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 			break;
 
 		case OPT_CPUCLOCK:
-			if (!Opt_Int(arg, OPT_CPUCLOCK, &val, 8, 32, 0))
+			if (!Opt_Int(arg, OPT_CPUCLOCK, &val, 8, 50, 0))
 			{
 				return false;
 			}
-			if(val != 8 && val != 16 && val != 32)
+			if(val != 8 && val != 16 && val != 32 && val != 50)
 			{
 				return Opt_ShowError(OPT_CPUCLOCK, arg, "Invalid CPU clock");
 			}
 			Configuration_ChangeCpuFreq(val);
 			bLoadAutoSave = false;
+			break;
+
+		case OPT_ST_BUS_WAIT:
+			if (!Opt_Int(arg, OPT_ST_BUS_WAIT, &val, 0, 100, 0))
+				return false;
+			nStBusWait = val;
+			Configuration_ChangeCpuFreq(ConfigureParams.System.nCpuFreq);
 			break;
 
 		case OPT_COMPATIBLE:

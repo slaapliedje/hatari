@@ -1362,6 +1362,15 @@ void Configuration_ChangeCpuFreq ( int CpuFreq_new )
 		ConfigureParams.System.nCpuFreq = 8;
 		nCpuFreqShift = 0;
 	}
+	else if ( CpuFreq_new >= 40 )
+	{
+		/* 50 MHz: an accelerated 68030 (e.g. a Falcon DFB1X). The machine
+		 * keeps its 32 MHz timing; the CPU's own cycles are scaled by 32/50
+		 * (see adjust_cycles() in cpu/newcpu.c) and ST-RAM accesses pay
+		 * nStBusWait extra cycles each (cpu/memory.c) */
+		ConfigureParams.System.nCpuFreq = 50;
+		nCpuFreqShift = 2;
+	}
 	else if ( CpuFreq_new > 26 )
 	{
 		ConfigureParams.System.nCpuFreq = 32;
@@ -1373,6 +1382,8 @@ void Configuration_ChangeCpuFreq ( int CpuFreq_new )
 		nCpuFreqShift = 1;
 	}
 
+	nStBusWaitNow = nStBusWait >= 0 ? nStBusWait
+	              : ( ConfigureParams.System.nCpuFreq == 50 ? 4 : 0 );
 	ClocksTimings_UpdateCpuFreqEmul ( ConfigureParams.System.nMachineType , nCpuFreqShift );
 
 	if ( CpuFreq_old != CpuFreq_new )

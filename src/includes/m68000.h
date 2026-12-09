@@ -215,6 +215,8 @@ extern uint32_t BusErrorAddress;
 extern bool bBusErrorReadWrite;
 extern int nCpuFreqShift;
 extern int WaitStateCycles;
+extern int nStBusWait;
+extern int nStBusWaitNow;
 extern int BusMode;
 extern bool	CPU_IACK;
 extern bool	CpuRunCycleExact;

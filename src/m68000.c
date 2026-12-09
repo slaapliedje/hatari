@@ -109,7 +109,9 @@ cpu_instruction_t CpuInstruction;
 uint32_t BusErrorAddress;	/* Stores the offending address for bus-/address errors */
 bool bBusErrorReadWrite;	/* 0 for write error, 1 for read error */
 int nCpuFreqShift;		/* Used to emulate higher CPU frequencies: 0=8MHz, 1=16MHz, 2=32Mhz */
-int WaitStateCycles = 0;	/* Used to emulate the wait state cycles of certain IO registers */
+int WaitStateCycles = 0;
+int nStBusWait = -1;		/* extra 32 MHz cycles per ST-RAM/IO bus access in cycle-exact mode (-1 = default for the clock) */
+int nStBusWaitNow = 0;		/* the value in use */	/* Used to emulate the wait state cycles of certain IO registers */
 int BusMode = BUS_MODE_CPU;	/* Used to tell which part is owning the bus (cpu, blitter, ...) */
 bool CPU_IACK = false;		/* Set to true during an exception when getting the interrupt's vector number */
 bool CpuRunCycleExact;		/* true if the cpu core is running in cycle exact mode (ie m68k_run_1_ce, m68k_run_2ce, ...) */

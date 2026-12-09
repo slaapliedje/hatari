@@ -2298,6 +2298,11 @@ static void update_68k_cycles (void)
 			cpucycleunit = CYCLE_UNIT / 2;
 		}
 	}
+#ifdef WINUAE_FOR_HATARI
+	/* 50 MHz: the CPU's cycles (and TT-RAM accesses) are 32/50 of a 32 MHz one */
+	if (ConfigureParams.System.nCpuFreq == 50)
+		cpucycleunit = ( CYCLE_UNIT / 2 * 32 + 25 ) / 50;
+#endif
 	if (cpucycleunit < 1)
 		cpucycleunit = 1;
 
@@ -2492,6 +2497,16 @@ STATIC_INLINE int adjust_cycles (int cycles)
 	cycles /= CYCLES_DIV;
 	return cycles + mc;
 #else
+	/* At 50 MHz the CPU runs 50/32 as fast as the rest of the machine, which
+	 * keeps its 32 MHz timing: scale the instruction's cycles by 32/50, in
+	 * whole CPU cycles (callers divide by CYCLE_UNIT/2), keeping the rest */
+	if (ConfigureParams.System.nCpuFreq == 50) {
+		static uae_u64 rest;
+		uae_u64 t = (uae_u64)cycles * 32 + rest;
+		int out = (int)(t / (50 * (CYCLE_UNIT / 2))) * (CYCLE_UNIT / 2);
+		rest = t - (uae_u64)out * 50;
+		return out;
+	}
 	/* Don't adjust cycles in Hatari, return the same value */
 	return cycles;
 #endif
