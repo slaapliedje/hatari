@@ -405,7 +405,8 @@ typedef enum
   VME_TYPE_NONE,                  /* VME windows return bus errors */
   VME_TYPE_TRACE,                 /* RAM-backed VME windows, all accesses traced */
   VME_TYPE_ET4000,                /* Nova/ET4000 graphics card */
-  VME_TYPE_ATW800                 /* ATW800/2 "Seurat" FPGA graphics card */
+  VME_TYPE_ATW800,                /* ATW800/2 "Seurat" FPGA graphics card */
+  VME_TYPE_MACH64                 /* Nova/Mach64 (ATI Mach64 GX) graphics card, TT */
 } VMETYPE;
 
 typedef enum
@@ -443,7 +444,7 @@ typedef struct
   VIDEOTIMINGMODE VideoTimingMode;
   VMETYPE nVMEType;               /* VME card emulation (MegaSTE and TT only) */
   int nVMEBase;                   /* A24 base of the VME card (ATW800/2 ADDR jumper: 0xA00000 closed, 0xC00000 open) */
-  int nVMEVram;                   /* ATW800/2 VidMem window in MB: 2, or 4 (A0+A1 closed, TT only) */
+  int nVMEVram;                   /* ATW800/2 VidMem window in MB: 2, or 4 (A0+A1 closed, TT only); Mach64 VRAM: 1, 2, 4 or 8 */
   XBUSTYPE nXBusType;             /* 0xFC ISA / 0xFD VME32 windows (32 bit addressing only) */
 
   bool bCycleExactCpu;

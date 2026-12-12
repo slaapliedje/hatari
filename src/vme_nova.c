@@ -39,6 +39,7 @@ const char VmeNova_fileid[] = "Hatari vme_nova.c";
 #include "m68000.h"
 #include "memorySnapShot.h"
 #include "video_et4000.h"
+#include "video_mach64.h"
 #include "vme_atw800.h"
 #include "vme_lightning.h"
 #include "vme_nova.h"
@@ -63,6 +64,18 @@ const char VmeNova_fileid[] = "Hatari vme_nova.c";
 #define VME_NOVA_REG_SIZE	0x00010000
 #define VME_NOVA_MEM_BASE	0x00C00000
 #define VME_NOVA_MEM_SIZE	0x00100000
+
+/* Nova/Mach64 (and Mach32) in a TT, as EmuTOS finds it: the card's ISA I/O
+   space at A24 0x900000 (CPU 0xFE900000), its first 1 MB of ISA memory at
+   A24 0x800000 (CPU 0xFE800000).  Measured on a real Nova/Mach64 (2026-12,
+   tools/novaprobe in atari-sysv-sp1): the adapter answers in all of A24
+   0x800000-0xFFFFFF; only 0x900000-0x9FFFFF is I/O, everywhere else the 1 MB
+   of ISA memory repeats (0xFEDC0000 reads the card's ROM, ISA 0xC0000) -- it
+   drives no ISA address line above A19.  See video_mach64.c. */
+#define VME_MACH_REG_BASE	0x00900000
+#define VME_MACH_REG_SIZE	0x00100000
+#define VME_MACH_MEM_BASE	0x00800000
+#define VME_MACH_MEM_SIZE	0x00100000
 
 static uint8_t	*pVmeA24Ram;			/* RAM image of the A24 space (trace mode) */
 static uint8_t	*pVmeA16Ram;			/* RAM image of the A16 space (trace mode) */
@@ -103,6 +116,11 @@ void	VME_Init ( void )
 		ATW800_Init ();
 		return;
 	}
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
+	{
+		MACH64_Init ();
+		return;
+	}
 
 	if ( !pVmeA24Ram )
 	{
@@ -130,6 +148,7 @@ void	VME_UnInit ( void )
 	free ( pVmeA16Ram );
 	pVmeA16Ram = NULL;
 	ET4000_UnInit ();
+	MACH64_UnInit ();
 	ATW800_UnInit ();
 	Lightning_UnInit ();
 }
@@ -152,6 +171,8 @@ void	VME_Reset ( bool bCold )
 		ET4000_Reset ( bCold );
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_ATW800 )
 		ATW800_Reset ( bCold );
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
+		MACH64_Reset ( bCold );
 }
 
 
@@ -191,6 +212,22 @@ static bool VME_ET4000_Decode ( uaecptr addr, uint32_t *pOffset, bool *pIsMem )
 		*pIsMem = true;
 		return ATW800_Decode ( addr24, pOffset );
 	}
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
+	{
+		/* the adapter decodes the TT's addresses, and only A24 (the A16
+		 * window at 0xFEFF0000 is another address modifier) */
+		if ( !Config_IsMachineTT() || addr >= VME_A16_START_TT || addr24 < VME_MACH_MEM_BASE )
+			return false;
+		if ( addr24 >= VME_MACH_REG_BASE && addr24 < VME_MACH_REG_BASE + VME_MACH_REG_SIZE )
+		{
+			*pIsMem = false;
+			*pOffset = addr24 & 0xffff;
+			return true;
+		}
+		*pIsMem = true;
+		*pOffset = addr24 & ( VME_MACH_MEM_SIZE - 1 );
+		return true;
+	}
 
 	if ( addr24 >= VME_NOVA_MEM_BASE && addr24 < VME_NOVA_MEM_BASE + VME_NOVA_MEM_SIZE )
 	{
@@ -217,6 +254,8 @@ static uint8_t VME_ET4000_ReadByte ( uint32_t offset, bool is_mem )
 	VmeReadCount++;
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_ATW800 )
 		return ATW800_ReadByte ( offset );
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
+		return is_mem ? MACH64_Mem_ReadByte ( offset ) : MACH64_IO_ReadByte ( offset );
 	if ( is_mem )
 		return ET4000_Mem_ReadByte ( offset );
 	return ET4000_IO_ReadByte ( offset );
@@ -228,6 +267,14 @@ static void VME_ET4000_WriteByte ( uint32_t offset, bool is_mem, uint8_t val )
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_ATW800 )
 	{
 		ATW800_WriteByte ( offset, val );
+		return;
+	}
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
+	{
+		if ( is_mem )
+			MACH64_Mem_WriteByte ( offset, val );
+		else
+			MACH64_IO_WriteByte ( offset, val );
 		return;
 	}
 	if ( is_mem )
@@ -517,6 +564,7 @@ void	VME_MemorySnapShot_Capture ( bool bSave )
 	MemorySnapShot_Store(&bAllocated, sizeof(bAllocated));
 
 	ET4000_MemorySnapShot_Capture ( bSave );
+	MACH64_MemorySnapShot_Capture ( bSave );
 	ATW800_MemorySnapShot_Capture ( bSave );
 	Lightning_MemorySnapShot_Capture ( bSave );
 
@@ -562,6 +610,13 @@ void VME_Info ( FILE *fp, uint32_t arg )
 		fprintf(fp, "VME accesses since reset: %llu reads, %llu writes\n",
 		        (unsigned long long)VmeReadCount, (unsigned long long)VmeWriteCount);
 		ET4000_Info ( fp, arg );
+		break;
+	 case VME_TYPE_MACH64:
+		fprintf(fp, "VME card emulation: Nova/Mach64 (regs at A24 0x%06x, mem at A24 0x%06x)\n",
+		        VME_MACH_REG_BASE, VME_MACH_MEM_BASE);
+		fprintf(fp, "VME accesses since reset: %llu reads, %llu writes\n",
+		        (unsigned long long)VmeReadCount, (unsigned long long)VmeWriteCount);
+		MACH64_Info ( fp, arg );
 		break;
 	 case VME_TYPE_ATW800:
 		fprintf(fp, "VME card emulation: ATW800/2 Seurat\n");

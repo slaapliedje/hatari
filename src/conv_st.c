@@ -44,6 +44,7 @@
 #include "vdi.h"
 #include "video.h"
 #include "video_et4000.h"
+#include "video_mach64.h"
 #include "vme_atw800.h"
 #include "falcon/videl.h"
 
@@ -407,6 +408,13 @@ void ConvST_SetFullUpdate(void)
  */
 void ConvST_Refresh(bool force_flip)
 {
+	if (MACH64_UseCardScreen())
+	{
+		/* A Nova/Mach64 in accelerator mode (in VGA mode the
+		 * ET4000's VGA core below shows it) */
+		MACH64_Render();
+		return;
+	}
 	if (ET4000_UseCardScreen())
 	{
 		/* A Nova/ET4000 VME card is set up and unblanked: the Hatari

@@ -41,8 +41,11 @@ const char VideoEt4000_fileid[] = "Hatari video_et4000.c";
 #include "video.h"
 #include "video_et4000.h"
 
-#define ET4000_VRAM_SIZE	0x100000		/* 1 MB, ET4000AX class */
-#define ET4000_VRAM_MASK	(ET4000_VRAM_SIZE-1)
+/* 1 MB on the ET4000AX; the Mach64 (video_mach64.c), which shares this VGA
+ * core for its VGA mode, sets its own size through ET4000_InitVram() */
+static uint32_t		Et4000VramSize = 0x100000;
+#define ET4000_VRAM_SIZE	Et4000VramSize
+#define ET4000_VRAM_MASK	(Et4000VramSize-1)
 
 typedef struct {
 	/* Miscellaneous output register (write 0x3C2, read 0x3CC) */
@@ -117,6 +120,12 @@ static bool		bEt4000PalDirty;
 /* Set when a mode is reached that the renderer cannot show, to log only once */
 static uint8_t		Et4000UnsupportedLogged;
 
+/* The Sierra HiColor command register (4 reads of 0x3C6 arm it) is the
+ * ET4000 Nova's; the Mach64's ATI-68860 has no such thing.  And the
+ * Mach64 can switch its DAC to 8 bits per gun (DAC_CNTL bit 8). */
+static bool		bEt4000SierraDac = true;
+static bool		bEt4000Dac8Bit;
+
 static void		ET4000_RecalcHostPalette ( void );
 
 
@@ -125,8 +134,24 @@ static void		ET4000_RecalcHostPalette ( void );
  */
 void	ET4000_Init ( void )
 {
+	ET4000_InitVram ( 0x100000 );
+	bEt4000SierraDac = true;
+}
+
+/**
+ * Allocate SIZE bytes of VRAM (a power of two) and set up the VGA core:
+ * the ET4000 itself (1 MB), or the Mach64 whose VGA mode runs on it.
+ */
+void	ET4000_InitVram ( uint32_t size )
+{
 	int c, d, e;
 
+	if ( pEt4000Vram && size != Et4000VramSize )
+	{
+		free ( pEt4000Vram );
+		pEt4000Vram = NULL;
+	}
+	Et4000VramSize = size;
 	if ( !pEt4000Vram )
 	{
 		pEt4000Vram = malloc ( ET4000_VRAM_SIZE );
@@ -284,7 +309,7 @@ void	ET4000_IO_WriteByte ( uint16_t port, uint8_t val )
 		break;
 
 	 case 0x3C6:					/* DAC mask / Sierra HiColor command */
-		if ( et4000.ramdac_state == 4 )
+		if ( et4000.ramdac_state == 4 && bEt4000SierraDac )
 		{
 			et4000.ramdac_state = 0;
 			if ( val != 0xFF )
@@ -408,7 +433,7 @@ uint8_t	ET4000_IO_ReadByte ( uint16_t port )
 			val |= 4;			/* ET4000: TS 7 reads back with bit 2 set */
 		break;
 	 case 0x3C6:
-		if ( et4000.ramdac_state == 4 )
+		if ( et4000.ramdac_state == 4 && bEt4000SierraDac )
 			val = et4000.ramdac_ctrl;	/* Sierra HiColor command register */
 		else
 		{
@@ -708,9 +733,13 @@ static void ET4000_RecalcHostPalette ( void )
 	for ( i = 0 ; i < 256 ; i++ )
 	{
 		int j = i & et4000.dac_mask;
-		Et4000HostPal[i] = Screen_MapRGB ( ( et4000.vgapal[j][0] & 0x3f ) << 2,
-		                                   ( et4000.vgapal[j][1] & 0x3f ) << 2,
-		                                   ( et4000.vgapal[j][2] & 0x3f ) << 2 );
+		if ( bEt4000Dac8Bit )
+			Et4000HostPal[i] = Screen_MapRGB ( et4000.vgapal[j][0], et4000.vgapal[j][1],
+			                                   et4000.vgapal[j][2] );
+		else
+			Et4000HostPal[i] = Screen_MapRGB ( ( et4000.vgapal[j][0] & 0x3f ) << 2,
+			                                   ( et4000.vgapal[j][1] & 0x3f ) << 2,
+			                                   ( et4000.vgapal[j][2] & 0x3f ) << 2 );
 	}
 	bEt4000PalDirty = false;
 }
@@ -783,7 +812,10 @@ static void ET4000_GetGeometry ( ET4000_GEO *geo )
 					geo->width <<= 1;
 			}
 			else
+			{
 				geo->mode = -1;			/* HiColor: not emulated yet */
+				geo->width = hdisp << 3;
+			}
 			break;
 		 default:
 			geo->mode = -1;				/* 2bpp CGA modes: not emulated */
@@ -915,6 +947,46 @@ void	ET4000_Render ( void )
 
 
 /*-----------------------------------------------------------------------*/
+/* For the Mach64 (video_mach64.c), whose VGA mode is this core          */
+/*-----------------------------------------------------------------------*/
+
+uint8_t	*ET4000_GetVram ( uint32_t *pSize )
+{
+	if ( pSize )
+		*pSize = Et4000VramSize;
+	return pEt4000Vram;
+}
+
+void	ET4000_SetSierraDac ( bool on )
+{
+	bEt4000SierraDac = on;
+	if ( !on )
+		et4000.bpp = 8;
+}
+
+void	ET4000_SetDac8Bit ( bool on )
+{
+	if ( on != bEt4000Dac8Bit )
+		bEt4000PalDirty = true;
+	bEt4000Dac8Bit = on;
+}
+
+/* The host colours of the 256 palette entries (through the DAC mask) */
+const uint32_t *ET4000_GetHostPalette ( void )
+{
+	if ( bEt4000PalDirty )
+		ET4000_RecalcHostPalette ();
+	return Et4000HostPal;
+}
+
+/* The DAC's palette entry I, as the DAC holds it (6 or 8 bits a gun) */
+void	ET4000_GetDacEntry ( int i, uint8_t rgb[3] )
+{
+	memcpy ( rgb, et4000.vgapal[i & 255], 3 );
+}
+
+
+/*-----------------------------------------------------------------------*/
 /**
  * Save/Restore snapshot of the ET4000 state
  */
@@ -927,8 +999,10 @@ void	ET4000_MemorySnapShot_Capture ( bool bSave )
 
 	if ( bAllocated )
 	{
-		if ( !bSave && !pEt4000Vram )
-			ET4000_Init ();
+		uint32_t size = Et4000VramSize;
+		MemorySnapShot_Store(&size, sizeof(size));
+		if ( !bSave && ( !pEt4000Vram || size != Et4000VramSize ) )
+			ET4000_InitVram ( size );
 		MemorySnapShot_Store(pEt4000Vram, ET4000_VRAM_SIZE);
 	}
 

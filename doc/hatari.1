@@ -536,7 +536,7 @@ Enable blitter emulation (ST only)
 Falcon DSP emulation (x = none, dummy or emu, Falcon only)
 .TP
 .B \-\-vme <x>
-VME expansion card emulation (x = none, trace, et4000 or atw800,
+VME expansion card emulation (x = none, trace, et4000, atw800 or mach64,
 MegaSTE/TT only).  With "none" the VME bus address windows return bus errors as on
 a machine without a card.  With "trace" the windows are backed by RAM
 and every access can be logged with the "vme" trace flag (see
@@ -549,7 +549,14 @@ instead of the internal video.  With "atw800" an ATW800/2 "Seurat" FPGA
 graphics card is emulated (video memory, RGB565 LUT, video timing
 generator and blitter at the top of the video memory window; see
 "\-\-vme\-base" and "\-\-vme\-vram"); its
-Transputer links answer "nothing connected".
+Transputer links answer "nothing connected".  With "mach64" (TT only) a
+Nova/Mach64 is emulated: an ATI Mach64 GX with an ATI-68860 DAC, its ISA
+I/O space at 0xFE900000 and the first 1 MB of its ISA memory at
+0xFE800000, as EmuTOS finds it (EmuTOS's Mach64 support needs a 2026
+build and "\-\-addr24 off").  VGA mode and the accelerator CRTC at 4,
+8, 15, 16, 24 and 32 bits per pixel are shown; the drawing engine,
+hardware cursor and video BIOS are not emulated.  "\-\-vme\-vram" sets
+its video memory.
 .TP
 .B \-\-vme\-base <addr>
 A24 base address of the VME card: the ATW800/2's ADDR jumper setting,
@@ -557,7 +564,8 @@ A24 base address of the VME card: the ATW800/2's ADDR jumper setting,
 ships).  On a TT the card then appears at 0xFEA00000 or 0xFEC00000.
 .TP
 .B \-\-vme\-vram <int>
-ATW800/2 video memory in MB, 2 (default) or 4.  4 models the card with
+Video memory of the VME graphics card in MB: for the Mach64 1, 2
+(default), 4 or 8; for the ATW800/2 2 (default) or 4.  4 models the card with
 both A0/A1 jumpers closed (TT only): a 4 MB window, which needs
 "\-\-vme\-base 0xA00000".  It starts in a 2 MB layout with the upper
 half mirroring the lower, until the driver writes 3 to the memory

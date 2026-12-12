@@ -58,6 +58,7 @@ set(SOURCES
 	screenSnapShot.c
 	scu_vme.c
 	video_et4000.c
+	video_mach64.c
 	vme_atw800.c
 	t425.c
 	vme_nova.c

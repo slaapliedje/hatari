@@ -1060,7 +1060,7 @@ megaste, tt or falcon)</p>
 &lt;bool&gt;</p>
 <p class="paramdesc">Enable blitter emulation (ST only)</p>
 <p class="parameter">--vme &lt;x&gt;</p>
-<p class="paramdesc">VME expansion card emulation (x = none, trace or et4000,
+<p class="paramdesc">VME expansion card emulation (x = none, trace, et4000, atw800 or mach64,
 MegaSTE/TT only). With &quot;none&quot; the VME bus address windows return
 bus errors as on a machine without a card. With &quot;trace&quot; the windows
 are backed by RAM and every access can be logged with the &quot;vme&quot;
@@ -1068,7 +1068,14 @@ trace flag, which is useful to find out what a VME card driver expects
 to reach. With &quot;et4000&quot; a Nova/ET4000 graphics card is emulated
 (ISA registers at A24 0xDC0000, 1 MB linear video memory at A24 0xC00000);
 once a Nova driver (or EmuTOS's built-in Nova support) initialises the card,
-the Hatari window shows the card output instead of the internal video.</p>
+the Hatari window shows the card output instead of the internal video.
+With &quot;mach64&quot; (TT only) a Nova/Mach64 is emulated: an ATI Mach64 GX
+with an ATI-68860 DAC, its ISA I/O space at 0xFE900000 and the first 1 MB of
+its ISA memory at 0xFE800000, as EmuTOS finds it (EmuTOS's Mach64 support
+needs a 2026 build and &quot;--addr24 off&quot;). VGA mode and the accelerator
+CRTC at 4 to 32 bits per pixel are shown; the drawing engine, hardware cursor
+and video BIOS are not emulated. &quot;--vme-vram&quot; (1, 2, 4 or 8 MB)
+sets its video memory.</p>
 <p class="parameter">--rtc-year &lt;int&gt;</p>
 <p class="paramdesc">With the default value 0, RTC date and time are
 taken from the host. If application does not handle current dates,

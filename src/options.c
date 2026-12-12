@@ -519,11 +519,11 @@ static const opt_t HatariOptions[] = {
 	{ OPT_DSP,       NULL, "--dsp",
 	  "<x>", "DSP emulation (x = none/dummy/emu, Falcon only)" },
 	{ OPT_VME,       NULL, "--vme",
-	  "<x>", "VME card emulation (x = none/trace/et4000/atw800, MegaSTE/TT only)" },
+	  "<x>", "VME card emulation (x = none/trace/et4000/atw800/mach64, MegaSTE/TT only)" },
 	{ OPT_VMEBASE,   NULL, "--vme-base",
 	  "<addr>", "A24 base address of the VME card (ATW800/2 ADDR jumper: 0xA00000 closed, 0xC00000 open)" },
 	{ OPT_VMEVRAM,   NULL, "--vme-vram",
-	  "<int>", "ATW800/2 video memory in MB (2 or 4)" },
+	  "<int>", "VME card video memory in MB (Mach64: 1/2/4/8, ATW800/2: 2/4)" },
 	{ OPT_XBUS,      NULL, "--xbus",
 	  "<x>", "ISA (0xFC) / VME32 (0xFD) windows (x = none/trace, 32-bit addressing)" },
 	{ OPT_USB,       NULL, "--usb",
@@ -2221,8 +2221,8 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 
 		case OPT_VMEVRAM:
 			val = strtol(arg, NULL, 0);
-			if (val != 2 && val != 4)
-				return Opt_ShowError(OPT_VMEVRAM, arg, "ATW800/2 video memory must be 2 or 4 MB");
+			if (val != 1 && val != 2 && val != 4 && val != 8)
+				return Opt_ShowError(OPT_VMEVRAM, arg, "VME card video memory must be 1, 2, 4 or 8 MB (ATW800/2: 2 or 4)");
 			ConfigureParams.System.nVMEVram = val;
 			break;
 
@@ -2273,6 +2273,7 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 				{"trace",  VME_TYPE_TRACE},
 				{"et4000", VME_TYPE_ET4000},
 				{"atw800", VME_TYPE_ATW800},
+				{"mach64", VME_TYPE_MACH64},
 			};
 			if (!Opt_SetKeyVal(arg, keyval, ARRAY_SIZE(keyval), &val))
 			{
