@@ -249,7 +249,9 @@ jobs:
           22.04, Debian 12, Fedora 36 and later) with nothing installed.
           SLIRP and TAP backends (no pcap).
         - Windows x64: MSYS2 UCRT64 build with the DLLs it needs beside hatari.exe;
-          SLIRP backend (no TAP on Windows).
+          SLIRP backend (no TAP on Windows). From asv-2026-12-19 the guest's
+          connections get out on real Windows: before, it got its DHCP address
+          and then nothing passed (seen on one Windows 11 PC; Wine was fine).
         - macOS arm64: Hatari.app with its libraries bundled; SLIRP backend.
           The zip name says the oldest macOS it runs on (`macos15plus`,
           `macos26plus`); take the lowest one your Mac meets.
