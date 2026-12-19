@@ -309,6 +309,60 @@ static int slirp_cb_get_revents(int idx, void *opaque)
 	return ev;
 }
 
+#ifdef _WIN32
+/* Windows: select(), not WSAPoll().  On a real Windows 11 PC the guest
+ * got its DHCP answer (made inside slirp) and then no connection ever got
+ * out; the same build under Wine worked.  WSAPoll is stricter about the
+ * entries it is given than poll() and has a history of not reporting a
+ * failed connect, and its error was never looked at here.  select() is
+ * the plain interface, and a failure is logged. */
+static int slirp_poll_win(hostnet_t *net)
+{
+	static bool said;
+	struct timeval tv = { 0, 0 };
+	fd_set rd, wr, ex;
+	int i, n = 0, rc;
+
+	FD_ZERO(&rd); FD_ZERO(&wr); FD_ZERO(&ex);
+	for (i = 0; i < net->npollfds; i++)
+	{
+		if (net->pollfds[i].events & POLLIN)
+		{
+			FD_SET(net->pollfds[i].fd, &rd);
+			n++;
+		}
+		if (net->pollfds[i].events & POLLOUT)
+		{
+			/* a connect that fails shows in the exception set */
+			FD_SET(net->pollfds[i].fd, &wr);
+			FD_SET(net->pollfds[i].fd, &ex);
+			n++;
+		}
+	}
+	if (!n)
+		return 0;                /* select() with empty sets is an error */
+	rc = select(0, &rd, &wr, &ex, &tv);
+	if (rc == SOCKET_ERROR)
+	{
+		if (!said)
+			Log_Printf(LOG_ERROR, "Network (slirp): select() failed, "
+			           "Winsock error %d\n", WSAGetLastError());
+		said = true;
+		return -1;
+	}
+	for (i = 0; i < net->npollfds; i++)
+	{
+		if (FD_ISSET(net->pollfds[i].fd, &rd))
+			net->pollfds[i].revents |= POLLIN;
+		if (FD_ISSET(net->pollfds[i].fd, &wr))
+			net->pollfds[i].revents |= POLLOUT;
+		if (FD_ISSET(net->pollfds[i].fd, &ex))
+			net->pollfds[i].revents |= POLLERR;
+	}
+	return rc;
+}
+#endif
+
 /* service slirp's sockets and timers once, without waiting */
 static void slirp_pump(hostnet_t *net)
 {
@@ -323,7 +377,7 @@ static void slirp_pump(hostnet_t *net)
 	slirp_pollfds_fill(net->slirp, &timeout, slirp_cb_add_poll, net);
 #endif
 #ifdef _WIN32
-	rc = net->npollfds ? WSAPoll(net->pollfds, net->npollfds, 0) : 0;
+	rc = slirp_poll_win(net);
 #else
 	rc = net->npollfds ? poll(net->pollfds, net->npollfds, 0) : 0;
 #endif
