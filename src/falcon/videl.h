@@ -21,6 +21,7 @@ extern void VIDEL_VideoRasterHBL(void);
 extern void VIDEL_VideoRasterEndLine(void);
 
 extern int VIDEL_Get_VFreq(void);
+extern int VIDEL_GetVgaLines(int *pStartLine);
 extern bool VIDEL_Use_STShifter(void);
 
 /* Called from ioMemTabFalcon.c */

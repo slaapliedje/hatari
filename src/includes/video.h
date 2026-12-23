@@ -41,7 +41,7 @@
 #define SCANLINES_PER_FRAME_50HZ 313    /* Number of scan lines per frame in 50 Hz */
 #define SCANLINES_PER_FRAME_60HZ 263    /* Number of scan lines per frame in 60 Hz */
 #define SCANLINES_PER_FRAME_71HZ 501    /* could also be 500 ? */
-#define MAX_SCANLINES_PER_FRAME  SCANLINES_PER_FRAME_71HZ    /* Max. number of scan lines per frame */
+#define MAX_SCANLINES_PER_FRAME  (2*SCANLINES_PER_FRAME_50HZ)    /* Max. number of scan lines per frame */
 
 /* Cycles per line */
 #define CYCLES_PER_LINE_50HZ  512

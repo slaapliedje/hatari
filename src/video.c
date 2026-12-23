@@ -519,6 +519,10 @@ int nHBL;					/* HBL line */
 int nStartHBL;					/* Start HBL for visible screen */
 int nEndHBL;					/* End HBL for visible screen */
 int nScanlinesPerFrame = 313;			/* Number of scan lines per frame */
+/* 1 when the current frame uses 31 kHz lines (TT low/medium res, Falcon VGA) : */
+/* there are twice as many lines per frame, each taking half the cycles, so the */
+/* frame's duration doesn't change. Set at the start of each VBL. */
+static int nDoubleRate;
 int nCyclesPerLine = 512;			/* Cycles per horizontal line scan */
 static int nFirstVisibleHbl = FIRST_VISIBLE_HBL_50HZ;			/* The first line of the ST screen that is copied to the PC screen buffer */
 static int nLastVisibleHbl = FIRST_VISIBLE_HBL_50HZ+NUM_VISIBLE_LINES;	/* The last line of the ST screen that is copied to the PC screen buffer */
@@ -800,6 +804,7 @@ void Video_MemorySnapShot_Capture(bool bSave)
 	MemorySnapShot_Store(&LineWidth, sizeof(LineWidth));
 	MemorySnapShot_Store(&HWScrollCount, sizeof(HWScrollCount));
 	MemorySnapShot_Store(&nScanlinesPerFrame, sizeof(nScanlinesPerFrame));
+	MemorySnapShot_Store(&nDoubleRate, sizeof(nDoubleRate));
 	MemorySnapShot_Store(&nCyclesPerLine, sizeof(nCyclesPerLine));
 	MemorySnapShot_Store(&nFirstVisibleHbl, sizeof(nFirstVisibleHbl));
 	MemorySnapShot_Store(&nLastVisibleHbl, sizeof(nLastVisibleHbl));
@@ -2230,6 +2235,10 @@ static void Video_Update_Glue_State ( int FrameCycles , int HblCounterVideo , in
 	int Bottom_Pos;
 
 
+	/* No border tricks in the TT/Falcon's own 31 kHz modes */
+	if ( nDoubleRate )
+		return;
+
 	/* FreqHz will be 50, 60 or 71 */
 	if ( IoMem[0xff8260] & 2 )
 		FreqHz = VIDEO_71HZ;
@@ -3141,7 +3150,7 @@ static int Video_HBL_GetDefaultPos ( void )
 {
 	int Pos;
 
-	if ( ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )		/* hi res */
+	if ( !nDoubleRate && ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )	/* hi res */
 		Pos = pVideoTiming->Hbl_Int_Pos_Hi;
 
 	else							/* low res or med res */
@@ -3152,7 +3161,7 @@ static int Video_HBL_GetDefaultPos ( void )
 			Pos = pVideoTiming->Hbl_Int_Pos_Low_60;
 	}
 
-	return Pos;
+	return Pos >> nDoubleRate;
 }
 
 
@@ -3199,6 +3208,9 @@ int Video_TimerB_GetPos ( int LineNumber )
 {
 	int Pos;
 
+	if ( nDoubleRate )
+		return Video_TimerB_GetDefaultPos ();
+
 	Pos = Video_TimerB_GetPosFromDE ( ShifterFrame.ShifterLines[ LineNumber ].DisplayStartCycle ,
 					  ShifterFrame.ShifterLines[ LineNumber ].DisplayEndCycle );
 
@@ -3222,7 +3234,7 @@ static int Video_TimerB_GetDefaultPos ( void )
 
 	if ( ( IoMem[0xfffa03] & ( 1 << 3 ) ) == 0 )			/* we're counting end of line events */
 	{
-		if ( ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )		/* hi res */
+		if ( !nDoubleRate && ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )	/* hi res */
 			Pos = LINE_END_CYCLE_71;
 
 		else							/* low res or med res */
@@ -3235,7 +3247,7 @@ static int Video_TimerB_GetDefaultPos ( void )
 	}
 	else								/* we're counting start of line events */
 	{
-		if ( ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )		/* hi res */
+		if ( !nDoubleRate && ( IoMem_ReadByte ( 0xff8260 ) & 3 ) == 2 )	/* hi res */
 			Pos = LINE_START_CYCLE_71;
 
 		else							/* low res or med res */
@@ -3248,6 +3260,7 @@ static int Video_TimerB_GetDefaultPos ( void )
 	}
 
 	Pos += TIMERB_VIDEO_CYCLE_OFFSET;
+	Pos >>= nDoubleRate;
 
 //fprintf ( stderr , "timerb default pos=%d\n" , Pos );
 	return Pos;
@@ -3287,9 +3300,9 @@ if ( CycInt_From_Opcode )		/* TEMP : to update CYCLES_COUNTER_VIDEO during an op
 	if ( RestartVideoCounter )
 	{
 //		fprintf ( stderr , "restart video counter check nhbl=%d hbl=%d cyc=%d\n" , nHBL , HblCounterVideo , LineCycles);
-		if ( ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 2 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 ) )
-		  || ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 0 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 )
-		    	&& ( nScanlinesPerFrame == SCANLINES_PER_FRAME_60HZ ) ) )
+		if ( ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 2 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 << nDoubleRate ) )
+		  || ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 0 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 << nDoubleRate )
+		    	&& ( nScanlinesPerFrame == SCANLINES_PER_FRAME_60HZ << nDoubleRate ) ) )
 		{
 			ShifterFrame.VSync_signal = VSYNC_SIGNAL_ON;
 			if ( ShifterFrame.VBlank_signal != VBLANK_SIGNAL_ON )
@@ -3389,8 +3402,8 @@ if ( CycInt_From_Opcode )		/* TEMP : to update CYCLES_COUNTER_VIDEO during an op
 		/* the correct freq/hbl combination (we need to check nHBL == HblCounterVideo for the WS1 case where LineCycles can be 508) */
 		if ( ( nHBL == HblCounterVideo ) && ( LineCycles >= pVideoTiming->RestartVideoCounter_Pos ) )
 		{
-			if ( ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 2 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 ) )
-			  || ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 0 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 ) ) )
+			if ( ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 2 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 << nDoubleRate ) )
+			  || ( ( ( IoMem_ReadByte ( 0xff820a ) & 2 ) == 0 ) && ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 << nDoubleRate ) ) )
 			{
 				Video_RestartVideoCounter();
 				LOG_TRACE(TRACE_VIDEO_HBL, "HBL %d cyc=%d restart video counter 0x%x (immediate)\n", nHBL, LineCycles, VideoBase );
@@ -3548,7 +3561,7 @@ static void Video_StartHBL(void)
 {
 	RestartVideoCounter = false;
 
-	if ((IoMem_ReadByte(0xff8260) & 3) == 2)  /* hi res */
+	if (!nDoubleRate && (IoMem_ReadByte(0xff8260) & 3) == 2)  /* hi res */
 	{
 		nCyclesPerLine = CYCLES_PER_LINE_71HZ;
 		if ( ShifterFrame.ShifterLines[ nHBL ].DisplayStartCycle == -1 )		/* start not set yet */
@@ -3590,10 +3603,11 @@ static void Video_StartHBL(void)
 		}
 
 		/* Handle accurate restart of video counter only in low/med res */
-		if ( ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 ) || ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 ) )
+		if ( ( nHBL == pVideoTiming->RestartVideoCounter_Line_50 << nDoubleRate ) || ( nHBL == pVideoTiming->RestartVideoCounter_Line_60 << nDoubleRate ) )
 			RestartVideoCounter = true;
 	}
 
+	nCyclesPerLine >>= nDoubleRate;
 	nCyclesPerLine <<= nCpuFreqShift;
 
 //fprintf (stderr , "Video_StartHBL %d %d %d\n", nHBL , ShifterFrame.ShifterLines[ nHBL ].DisplayStartCycle , ShifterFrame.ShifterLines[ nHBL ].DisplayEndCycle );
@@ -4487,6 +4501,31 @@ static void Video_SetHBLPaletteMaskPointers(void)
 
 /*-----------------------------------------------------------------------*/
 /**
+ * Return the number of displayed lines, and the first of them, if the TT or
+ * the Falcon is in one of its own progressive modes with 31 kHz lines.
+ * Return 0 otherwise. Modes that show 200 or 240 lines twice are not
+ * handled : they keep one event per different line.
+ */
+static int Video_GetVgaLines ( int *pStartLine )
+{
+	if ( bUseVDIRes )
+		return 0;
+
+	if ( Config_IsMachineTT() && ( TTRes == TT_LOW_RES || TTRes == TT_MEDIUM_RES ) )
+	{
+		*pStartLine = VIDEO_START_HBL_60HZ;
+		return 480;
+	}
+
+	if ( Config_IsMachineFalcon() )
+		return VIDEL_GetVgaLines ( pStartLine );
+
+	return 0;
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
  * Set video shifter timing variables according to screen refresh rate.
  * Note: The following equation must be satisfied for correct timings:
  *
@@ -4494,6 +4533,7 @@ static void Video_SetHBLPaletteMaskPointers(void)
  */
 static void Video_ResetShifterTimings(void)
 {
+	int Lines, StartLine = 0;
 	uint8_t nSyncByte;
 	int RefreshRate_prev;
 	int RefreshRate_new;
@@ -4597,6 +4637,22 @@ static void Video_ResetShifterTimings(void)
 	else
 	{
 		nEndHBL = nStartHBL + VIDEO_HEIGHT_HBL_COLOR;
+	}
+
+	/* The TT's own modes and the Falcon's on a VGA monitor : 31 kHz lines */
+	nDoubleRate = 0;
+	Lines = Video_GetVgaLines ( &StartLine );
+	if ( Lines > 0 && nScreenRefreshRate != VIDEO_71HZ )
+	{
+		nDoubleRate = 1;
+		nScanlinesPerFrame *= 2;
+		nCyclesPerLine /= 2;
+		if ( Lines > nScanlinesPerFrame - 2 )
+			Lines = nScanlinesPerFrame - 2;
+		if ( StartLine > nScanlinesPerFrame - 1 - Lines )	/* The last line ends before the VBL */
+			StartLine = nScanlinesPerFrame - 1 - Lines;
+		nStartHBL = StartLine;
+		nEndHBL = StartLine + Lines;
 	}
 
 	/* Reset freq changes position for the next VBL to come */
@@ -4841,7 +4897,7 @@ static void Video_TT_RecordPaletteWrite(void)
 	Video_GetTTRes ( &width , &height , &bpp );
 
 	line = HblCounterVideo - nStartHBL;
-	if ( LineCycles >= LINE_END_CYCLE_50 )
+	if ( LineCycles >= LINE_END_CYCLE_50 >> nDoubleRate )
 		line++;
 
 	if ( line >= 0 && line < height )

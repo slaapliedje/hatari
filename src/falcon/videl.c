@@ -239,6 +239,30 @@ int VIDEL_Get_VFreq(void)
 
 
 /**
+ * Return the number of displayed lines if the Videl is set to a progressive
+ * VGA mode (31 kHz lines) that doesn't double its lines, and the line where
+ * the display starts. Return 0 for any other mode.
+ * Vertical registers count half lines.
+ */
+int VIDEL_GetVgaLines(int *pStartLine)
+{
+	int vft = IoMem_ReadWord(0xff82a2) & 0x07ff;
+	int vdb = IoMem_ReadWord(0xff82a8) & 0x07ff;
+	int vde = IoMem_ReadWord(0xff82aa) & 0x07ff;
+
+	if (videl.monitor_type != FALCON_MONITOR_VGA)
+		return 0;
+	if (IoMem_ReadWord(0xff82c2) & 0x03)		/* interlace or line doubling */
+		return 0;
+	if (vft < 800 || vde <= vdb || vde > vft + 1)
+		return 0;
+
+	*pStartLine = vdb / 2;
+	return (vde - vdb) / 2;
+}
+
+
+/**
  * Return the content of videl.bUseSTShifter.
  * This tells if the current video mode is compatible with ST/STE
  * video mode or not
