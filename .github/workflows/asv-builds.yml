@@ -244,6 +244,14 @@ jobs:
         and its RGB menu, video counter (T4) and ROM checksum tests pass when started
         with `--patch-tos off`), and the ASV debugging aids.
 
+        New in asv-2026-12-23: in the TT's own 640x480 and 320x480 modes and the
+        Falcon's progressive VGA modes, a frame has the real number of lines.
+        Timer B (display enable) counts 480 lines a frame there; it was 200.
+        ST modes, and Falcon modes that show every line twice, are unchanged.
+        Memory snapshots saved by earlier builds cannot be loaded. Two notes for
+        timer B work: the debugger's `info mfp` shows the reload value, not the
+        running count, and extended VDI resolutions have no display enable at all.
+
         - Linux x86_64: built on Ubuntu 22.04 with SDL2 linked in and libslirp,
           glib and libpng in lib/, so it runs on glibc 2.35 and newer (Ubuntu
           22.04, Debian 12, Fedora 36 and later) with nothing installed.
