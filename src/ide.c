@@ -601,6 +601,7 @@ static int bdrv_write(BlockDriverState *bs, int64_t sector_num,
 		           ret, len,  (unsigned long)sector_num);
 		return -EIO;
 	}
+	fflush(bs->fhndl);	/* see HDC_DmaTransfer */
 
 	bs->wr_bytes += (unsigned) len;
 	bs->wr_ops ++;

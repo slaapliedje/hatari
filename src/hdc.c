@@ -1238,6 +1238,9 @@ static void Acsi_DmaTransfer(void)
 		{
 #ifndef DISALLOW_HDC_WRITE
 			int wlen = fwrite(&STRam[nDmaAddr], 1, AcsiBus.data_len, AcsiBus.dmawrite_to_fh);
+			/* The last block would stay in stdio's buffer until the disk is used again,
+			 * and be lost if Hatari is killed after the emulated system has shut down */
+			fflush(AcsiBus.dmawrite_to_fh);
 			if (wlen != AcsiBus.data_len)
 			{
 				Log_Printf(LOG_ERROR, "Could not write all bytes to ACSI HD image.\n");

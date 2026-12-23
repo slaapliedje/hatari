@@ -633,6 +633,9 @@ static void raw_scsi_write_data(struct raw_scsi *rs, uae_u8 data)
 			{
 				int r;
 				r = fwrite(ScsiBus.buffer, 1, ScsiBus.data_len, ScsiBus.dmawrite_to_fh);
+				/* The last block would stay in stdio's buffer until the disk is used again,
+				 * and be lost if Hatari is killed after the emulated system has shut down */
+				fflush(ScsiBus.dmawrite_to_fh);
 				if (r != ScsiBus.data_len)
 				{
 					Log_Printf(LOG_ERROR, "Could not write bytes to HD image (%d/%d).\n",
