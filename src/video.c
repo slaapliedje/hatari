@@ -4724,7 +4724,7 @@ static void Video_ClearOnVBL(void)
 	{
 		int width, height, bpp;
 		Video_GetTTRes(&width, &height, &bpp);
-		ConvGen_TTBeginFrame(height);
+		ConvGen_BeginLinePalettes(height);
 	}
 
         if (Config_IsMachineFalcon() && !bUseVDIRes)

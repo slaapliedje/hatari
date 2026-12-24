@@ -67,7 +67,7 @@ static struct
  * Lines without an entry inherit the palette of the previous line, which is
  * the common case (one palette per frame or a few horizontal bands).
  */
-#define CONVGEN_TT_MAX_LINES	480	/* TT low res is 320x480 */
+#define CONVGEN_TT_MAX_LINES	1100	/* TT low res is 320x480, the Falcon has more */
 #define CONVGEN_TT_COLORS	256
 
 static uint32_t *TTLinePalette;		/* [height][CONVGEN_TT_COLORS] */
@@ -95,10 +95,11 @@ void ConvGen_GetPaletteColor(int idx, uint8_t *r, uint8_t *g, uint8_t *b)
 }
 
 /**
- * Prepare the per-scanline TT palette tables for a new frame.
- * Called once per VBL, before the frame's palette writes are emulated.
+ * Prepare the per-scanline palette tables (TT and Falcon) for a new frame.
+ * TT: called once per VBL, before the frame's palette writes are emulated.
+ * Falcon: called when the frame is drawn, from the copies videl.c has made.
  */
-void ConvGen_TTBeginFrame(int height)
+void ConvGen_BeginLinePalettes(int height)
 {
 	if (height > CONVGEN_TT_MAX_LINES)
 		height = CONVGEN_TT_MAX_LINES;
@@ -171,6 +172,23 @@ void ConvGen_TTSetLinePalette(int line, const uint16_t *colors, int count, bool 
 	TTLinePaletteValid[line] = 1;
 }
 
+/**
+ * Store the host palette for one Falcon scanline from count r,g,b triplets.
+ */
+void ConvGen_SetLinePaletteRGB(int line, const uint8_t *rgb, int count)
+{
+	uint32_t *dst;
+	int i;
+
+	if (!TTLinePalette || line < 0 || line >= TTLinePaletteHeight)
+		return;
+
+	dst = TTLinePalette + line * CONVGEN_TT_COLORS;
+	for (i = 0; i < count && i < CONVGEN_TT_COLORS; i++, rgb += 3)
+		dst[i] = Screen_MapRGB(rgb[0], rgb[1], rgb[2]);
+	TTLinePaletteValid[line] = 1;
+}
+
 void ConvGen_RemapPalette(void)
 {
 	int i;
@@ -197,12 +215,12 @@ static void ConvGen_memset_uint32(uint32_t *addr, uint32_t color, int count)
 }
 
 /**
- * Return the host palette to use for a TT source scanline.  Lines without a
+ * Return the host palette to use for a TT or Falcon source scanline.  Lines without a
  * recorded change keep the palette of the previous line.
  */
 static inline const uint32_t *ConvGen_GetLinePalette(int line, const uint32_t *prev)
 {
-	if (Config_IsMachineTT() && TTLinePalette && TTLinePaletteValid
+	if ((Config_IsMachineTT() || Config_IsMachineFalcon()) && TTLinePalette && TTLinePaletteValid
 	    && line >= 0 && line < TTLinePaletteHeight && TTLinePaletteValid[line])
 		return TTLinePalette + line * CONVGEN_TT_COLORS;
 	return prev;
@@ -361,13 +379,13 @@ static void ConvGen_BitplaneTo32bppNoZoom(uint16_t *fvram_line,
 {
 	uint32_t *hvram_line = hvram;
 	uint32_t nLineEndAddr = nScreenBaseAddr + nextline * 2;
-	const uint32_t *linepal = palette.native;
+	const uint32_t *linepal = ConvGen_GetLinePalette(0, palette.native);
 	int h;
 
 	/* Render the upper border */
 	for (h = 0; h < upperBorder; h++)
 	{
-		ConvGen_memset_uint32(hvram_line, palette.native[0], scrwidth);
+		ConvGen_memset_uint32(hvram_line, linepal[0], scrwidth);
 		hvram_line += pitch;
 	}
 
@@ -406,7 +424,7 @@ static void ConvGen_BitplaneTo32bppNoZoom(uint16_t *fvram_line,
 	/* Render the lower border */
 	for (h = 0; h < lowBorder; h++)
 	{
-		ConvGen_memset_uint32(hvram_line, palette.native[0], scrwidth);
+		ConvGen_memset_uint32(hvram_line, linepal[0], scrwidth);
 		hvram_line += pitch;
 	}
 }
@@ -573,7 +591,7 @@ static void ConvGen_BitplaneTo32bppZoomed(uint16_t *fvram,
 	uint32_t *hvram_column = p2cline;
 	uint16_t *fvram_line;
 	uint32_t nLineEndAddr = nScreenBaseAddr + nextline * 2;
-	const uint32_t *linepal = palette.native;
+	const uint32_t *linepal = ConvGen_GetLinePalette(0, palette.native);
 	int cursrcline = -1;
 	int scrIdx = 0;
 	int w, h;
@@ -581,7 +599,7 @@ static void ConvGen_BitplaneTo32bppZoomed(uint16_t *fvram,
 	/* Render the upper border */
 	for (h = 0; h < upperBorder * coefy; h++)
 	{
-		ConvGen_memset_uint32(hvram_line, palette.native[0], scrwidth);
+		ConvGen_memset_uint32(hvram_line, linepal[0], scrwidth);
 		hvram_line += pitch;
 	}
 
@@ -635,7 +653,7 @@ static void ConvGen_BitplaneTo32bppZoomed(uint16_t *fvram,
 	/* Render the lower border */
 	for (h = 0; h < lowerBorder * coefy; h++)
 	{
-		ConvGen_memset_uint32(hvram_line, palette.native[0], scrwidth);
+		ConvGen_memset_uint32(hvram_line, linepal[0], scrwidth);
 		hvram_line += pitch;
 	}
 

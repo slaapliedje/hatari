@@ -106,6 +106,24 @@ struct videl_s {
 
 static struct videl_s videl;
 
+/*
+ * Palette per displayed line: a program can change the palette registers in
+ * the middle of a frame (raster bars on timer B or the HBL), and the Videl
+ * uses the new colors from there on.  The registers are copied at the end of
+ * each displayed line (see VIDEL_VideoRasterEndLine) whenever they changed;
+ * VIDEL_renderScreen turns the copies into one palette per line.
+ */
+#define VIDEL_PAL_MAX_RECORDS	1100
+static struct
+{
+	int line;			/* first displayed line with these colors */
+	uint8_t falcon[0x400];		/* $ffff9800 - $ffff9bff */
+	uint8_t ste[0x20];		/* $ffff8240 - $ffff825f */
+} PalRecords[VIDEL_PAL_MAX_RECORDS];
+static int nPalRecords;			/* number of copies in this frame */
+static int nDisplayedLines;		/* displayed lines so far in this frame */
+static bool bPalDirty;			/* palette written since the last copy */
+
 static void Videl_SetDefaultSavedRes(void)
 {
 	/* Default resolution to boot with */
@@ -282,6 +300,7 @@ void VIDEL_FalconColorRegsWrite(void)
 	color &= 0xfcfc00fc;	/* Unused bits have to be set to 0 */
 	IoMem_WriteLong(IoAccessBaseAddress & ~3, color);
 	videl.hostColorsSync = false;
+	bPalDirty = true;
 }
 
 /**
@@ -725,6 +744,10 @@ void VIDEL_RestartVideoCounter(void)
 	videl.videoRaster = Video_GetScreenBaseAddr();
 	/* counter for VFC register $ff82a0 */
 	videl.vertFreqCounter = 0;
+
+	/* no palette copies yet in the new frame */
+	nPalRecords = 0;
+	nDisplayedLines = 0;
 }
 
 /**
@@ -750,6 +773,17 @@ void VIDEL_VideoRasterEndLine(void)
 	int linewidth = IoMem_ReadWord(0xff8210) & 0x03ff;  /* 10 bits, words */
 
 	videl.videoRaster += (linewidth + lineoffset) * 2;
+
+	/* The colors this line was displayed with, if they are new ones */
+	if ((nDisplayedLines == 0 || bPalDirty) && nPalRecords < VIDEL_PAL_MAX_RECORDS)
+	{
+		PalRecords[nPalRecords].line = nDisplayedLines;
+		memcpy(PalRecords[nPalRecords].falcon, &IoMem[VIDEL_COLOR_REGS_BEGIN], 0x400);
+		memcpy(PalRecords[nPalRecords].ste, &IoMem[0xff8240], 0x20);
+		nPalRecords++;
+		bPalDirty = false;
+	}
+	nDisplayedLines++;
 }
 
 
@@ -944,6 +978,68 @@ static int VIDEL_getScreenHeight(void)
 
 
 /**
+ * Get color i from a copy of the Falcon and ST/STE palette registers
+ */
+static void VIDEL_GetColor(const uint8_t *falcon, const uint8_t *ste, int i,
+                           uint8_t *r, uint8_t *g, uint8_t *b)
+{
+	int c;
+
+	if (!videl.bUseSTShifter)
+	{
+		c = falcon[i * 4] & 0xfc;
+		*r = c | c >> 6;
+		c = falcon[i * 4 + 1] & 0xfc;
+		*g = c | c >> 6;
+		c = falcon[i * 4 + 3] & 0xfc;
+		*b = c | c >> 6;
+	}
+	else
+	{
+		c = ste[i * 2] & 0x0f;
+		c = (c & 7) << 1 | c >> 3;
+		*r = c | c << 4;
+		c = ste[i * 2 + 1] >> 4;
+		c = (c & 7) << 1 | c >> 3;
+		*g = c | c << 4;
+		c = ste[i * 2 + 1] & 0x0f;
+		c = (c & 7) << 1 | c >> 3;
+		*b = c | c << 4;
+	}
+}
+
+/**
+ * Hand the palettes of a frame whose colors changed while it was displayed
+ * to the screen conversion, line by line.
+ */
+static void VIDEL_UpdateLinePalettes(void)
+{
+	uint8_t rgb[256 * 3];
+	int i, n, line, colors = 1 << videl.save_scrBpp;
+
+	/* One palette for the whole frame: nothing to do */
+	if (nPalRecords < 2 || colors > 256)
+	{
+		ConvGen_BeginLinePalettes(0);
+		return;
+	}
+
+	ConvGen_BeginLinePalettes(videl.YSize);
+	for (n = 0; n < nPalRecords; n++)
+	{
+		/* Line doubling displays each line of the screen memory twice:
+		 * the first of them that begins with these colors */
+		line = (PalRecords[n].line * videl.YSize + nDisplayedLines - 1) / nDisplayedLines;
+		if (line >= videl.YSize)
+			break;
+		for (i = 0; i < colors; i++)
+			VIDEL_GetColor(PalRecords[n].falcon, PalRecords[n].ste, i,
+			               &rgb[i * 3], &rgb[i * 3 + 1], &rgb[i * 3 + 2]);
+		ConvGen_SetLinePaletteRGB(line, rgb, colors);
+	}
+}
+
+/**
  * Map the correct colortable into the correct pixel format
  */
 void VIDEL_UpdateColors(void)
@@ -1071,6 +1167,7 @@ bool VIDEL_renderScreen(void)
 	nextline = linewidth + lineoffset;
 
 	VIDEL_UpdateColors();
+	VIDEL_UpdateLinePalettes();
 
 	ConvGen_Convert(videoBase, &STRam[videoBase], videl.XSize, videl.YSize,
 	                videl.save_scrBpp, nextline, hscrolloffset,
@@ -1103,6 +1200,7 @@ static void Videl_ColorReg_WriteWord(void)
 	uint32_t addr = IoAccessCurrentAddress;
 
 	videl.hostColorsSync = false;
+	bPalDirty = true;
 
 	if (bUseHighRes || bUseVDIRes)               /* Don't store if hi-res or VDI resolution */
 		return;
