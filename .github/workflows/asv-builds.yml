@@ -244,6 +244,15 @@ jobs:
         and its RGB menu, video counter (T4) and ROM checksum tests pass when started
         with `--patch-tos off`), and the ASV debugging aids.
 
+        New in asv-2026-12-24:
+        - Falcon: colors changed in the middle of a frame (raster bars on timer B
+          or the HBL) show from that line on, for the ST/STE palette and, in the
+          bitplane modes, the Falcon palette. Before, the whole picture had the
+          colors of the end of the frame. Changes within one line, or within the
+          borders, are not shown separately.
+        - Hard disk images: what the guest writes is in the image file at once.
+          Before, the last blocks could stay in Hatari until it closed the image.
+
         New in asv-2026-12-23: in the TT's own 640x480 and 320x480 modes and the
         Falcon's progressive VGA modes, a frame has the real number of lines.
         Timer B (display enable) counts 480 lines a frame there; it was 200.
