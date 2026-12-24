@@ -171,6 +171,11 @@ jobs:
       # folder wrote both into one file at once (asv-2026-12-12's Mac zip came
       # out corrupt); take macos-15's, else macos-latest's, and test each zip
       run: |
+        # a single artifact is unpacked into art itself, without its folder
+        if [ -n "$(find art -maxdepth 1 -name '*.zip')" ]; then
+          mkdir -p art/macos-arm64-macos-latest
+          mv art/*.zip art/macos-arm64-macos-latest/
+        fi
         mkdir -p dist
         for d in art/*; do case $d in art/macos-arm64-*) ;; *) cp "$d"/* dist/ ;; esac; done
         for img in macos-15 macos-latest; do
