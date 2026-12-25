@@ -249,6 +249,13 @@ jobs:
         and its RGB menu, video counter (T4) and ROM checksum tests pass when started
         with `--patch-tos off`), and the ASV debugging aids.
 
+        New in asv-2026-12-25:
+        - ATW800/2: the FPGA's T425 transputer has the START instruction
+          (opr #1FF), which goes back to booting from a link without a reset.
+          ISPY 3.25 stopped there with "Failed to load TYPE32 code on
+          Transputer 0". Reported and patched by Eric "ZFrenchy" Groslevin.
+          ISPY as a whole has not been run with it yet.
+
         New in asv-2026-12-24:
         - Falcon: colors changed in the middle of a frame (raster bars on timer B
           or the HBL) show from that line on, for the ST/STE palette and, in the
