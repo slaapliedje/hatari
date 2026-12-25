@@ -110,6 +110,7 @@ static bool Trace;
 #ifdef T425_HISTORY
 static void history_dump(void);
 #endif
+static void boot_poll(void);
 
 
 static void tlog(const char *fmt, ...)
@@ -486,7 +487,10 @@ static inline void tick(void)
 
 	clocks_advance((uint32_t)us);
 	T.tickDue += us * CycPerUs;
-	timers_check();
+	/* START stops delivery of timer alarms while the CPU is booting.
+	 * Keep the timer clocks and the software timer-enable flags intact. */
+	if (T.boot == BOOT_RUN)
+		timers_check();
 }
 
 
@@ -1420,6 +1424,16 @@ static void operate(uint32_t op)
 	case 0x17C:	/* lddevid */
 		push(DEVICE_ID);
 		break;
+	case 0x1FF:	/* start: software re-entry to link bootstrap */
+		/* INMOS Instruction Set Appendix, section 2: this is not an
+		 * external Reset. Do not clear RAM, link logic or the queues. */
+		T.running = 0;
+		T.boot = BOOT_WAIT;
+		T.bootN = 0;
+		T.sliceStart = T.cyc;
+		tlog("t425: software START: enter link bootstrap\n");
+		boot_poll();
+		break;
 	default:
 		bad(op);
 		break;
@@ -1696,6 +1710,35 @@ static void boot_byte(int l, uint8_t b)
 }
 
 
+/* A byte may already be waiting when software START executes.
+ * In BOOT_WAIT poll input links in numerical order; once a protocol
+ * is selected, only its link supplies the rest of that transaction.
+ * Keep any pending byte on another link until it can be polled. */
+static void boot_poll(void)
+{
+	while (T.boot != BOOT_RUN)
+	{
+		int l;
+		uint8_t b;
+
+		if (T.boot == BOOT_WAIT)
+		{
+			for (l = 0; l < T425_LINKS; l++)
+				if (T.link[l].inBuf >= 0 && !T.link[l].replyN)
+					break;
+			if (l == T425_LINKS)
+				return;
+		}
+		else
+			l = T.bootLink;
+		if (T.link[l].inBuf < 0 || T.link[l].replyN)
+			return;
+		b = T.link[l].inBuf;
+		T.link[l].inBuf = -1;
+		boot_byte(l, b);
+	}
+}
+
 /* ---- the far ends of the links ---- */
 
 bool T425_LinkCanWrite(int l)
@@ -1703,7 +1746,7 @@ bool T425_LinkCanWrite(int l)
 	if (T.reset)
 		return false;
 	if (T.boot != BOOT_RUN)
-		return T.link[l].replyN == 0;
+		return T.link[l].replyN == 0 && T.link[l].inBuf < 0;
 	return T.link[l].inBuf < 0;
 }
 
@@ -1713,7 +1756,8 @@ void T425_LinkWrite(int l, uint8_t b)
 		return;
 	if (T.boot != BOOT_RUN)
 	{
-		boot_byte(l, b);
+		T.link[l].inBuf = b;
+		boot_poll();
 		return;
 	}
 	T.link[l].inBuf = b;
@@ -1736,7 +1780,11 @@ uint8_t T425_LinkRead(int l)
 	{
 		b = k->reply[k->replyPos++];
 		if (k->replyPos == k->replyN)
+		{
 			k->replyN = 0;
+			if (T.boot != BOOT_RUN)
+				boot_poll();
+		}
 		return b;
 	}
 	if (k->outBuf < 0)
