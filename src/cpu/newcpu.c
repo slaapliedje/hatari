@@ -10586,6 +10586,12 @@ static void do_access_or_bus_error(uaecptr pc, uaecptr pcnow)
 	if (pc != 0xffffffff)
 		regs.instruction_pc = pc;
 	mmu030_opcode = -1;
+	// The instruction restarts from scratch, so its address register
+	// adjustment is undone here, before mmu030_page_fault() sees it and
+	// leaves the undoing to the frame's internal words: that needs the
+	// handler to return through this same frame, and a register that is
+	// wrong until it does.
+	cpu_restore_fixup();
 	mmu030_page_fault(pcnow, true, -1, 0);
 }
 

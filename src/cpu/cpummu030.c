@@ -1843,19 +1843,14 @@ void mmu030_page_fault(uaecptr addr, bool read, int flags, uae_u32 fc)
 	} else {
 		// only used by data fault but word sounds nice
 		flags = MMU030_SSW_SIZE_W;
-		if (currprefs.cpu_compatible) {
-			regs.wb2_status = mmu030fixupreg(0);
-			if (!mmu_debugger) {
-				mmu030fixupmod(regs.wb2_status, 0, 0);
-			}
-			regs.wb3_status = mmu030fixupreg(1);
-			if (!mmu_debugger) {
-				mmu030fixupmod(regs.wb3_status, 0, 1);
-			}
-			regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
-		} else {
-			regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
-		}
+		// The address registers are left alone. In prefetch mode this is
+		// reached first for a fetch ahead, whose fault fill_icache030()
+		// catches and drops: an adjustment made here stayed in the
+		// register, so an -(An) or (An)+ whose prefetch touched a page
+		// not yet resident counted twice. When the word turns out to be
+		// needed, do_access_or_bus_error() restarts the instruction
+		// with its registers already put back.
+		regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
 	}
 	regs.mmu_ssw |= read ? MMU030_SSW_RW : 0;
 	regs.mmu_ssw |= flags;
@@ -2914,6 +2909,7 @@ void m68k_do_rte_mmu030 (uaecptr a7)
 	// Internal register, our opcode storage area
 	uae_u32 oc = get_long_mmu030(a7 + 0x14);
 	int idxsize = -1, idxsize_done = -1;
+	bool fixups = false;		/* frame $B: address register adjustments to undo */
 
 	// Fetch last word, real CPU does it to allow OS bus handler to map
 	// the page if frame crosses pages and following page is not resident.
@@ -2990,9 +2986,7 @@ void m68k_do_rte_mmu030 (uaecptr a7)
 		regs.wb2_status = v >> 8;
 		regs.wb3_status = mmu030_state_2 >> 8;
 		mmu030_state_2 &= 0x00ff;
-		mmu030fixupmod(regs.wb2_status, 1, -1);
-		mmu030fixupmod(regs.wb3_status, 1, -1);
-
+		fixups = true;
 		// did we have data fault but DF bit cleared?
 		if (ssw & (MMU030_SSW_DF << 1) && !(ssw & MMU030_SSW_DF)) {
 			// DF not set: mark access as done
@@ -3055,6 +3049,16 @@ void m68k_do_rte_mmu030 (uaecptr a7)
 
 	regs.sr = sr;
 	MakeFromSR_T0();
+	if (fixups) {
+		// Undo the faulted instruction's (An)+ / -(An) adjustments, which
+		// mmu030_page_fault() left in the registers. Only now: A7 has to be
+		// the stack pointer of the mode the instruction ran in. Before SR
+		// was restored it was still the supervisor's, so a user mode push
+		// that faulted lost 4 bytes from USP and the kernel's stack
+		// pointer moved by 4 instead.
+		mmu030fixupmod(regs.wb2_status, 1, -1);
+		mmu030fixupmod(regs.wb3_status, 1, -1);
+	}
 	if (pc & 1) {
 		exception3_read_prefetch(0x4E73, pc);
 		return;
@@ -3352,6 +3356,7 @@ void m68k_do_rte_mmu030c (uaecptr a7)
 	uae_u32 stagesbc = get_long_mmu030c(a7 + 12);
 
 	int idxsize = -1, idxsize_done = -1;
+	bool fixups = false;		/* frame $B: address register adjustments to undo */
 	bool doprefetch = true;
 	bool sw_fixed = false;		/* handler completed the access itself (DF cleared) */
 
@@ -3454,9 +3459,7 @@ void m68k_do_rte_mmu030c (uaecptr a7)
 		regs.wb2_status = v >> 8;
 		regs.wb3_status = mmu030_state_2 >> 8;
 		mmu030_state_2 &= 0x00ff;
-		mmu030fixupmod(regs.wb2_status, 1, -1);
-		mmu030fixupmod(regs.wb3_status, 1, -1);
-
+		fixups = true;
 		// did we have data fault but DF bit cleared?
 		if (ssw & (MMU030_SSW_DF << 1) && !(ssw & MMU030_SSW_DF)) {
 			// DF not set: mark access as done
@@ -3538,6 +3541,16 @@ void m68k_do_rte_mmu030c (uaecptr a7)
 
 	regs.sr = sr;
 	MakeFromSR_T0();
+	if (fixups) {
+		// Undo the faulted instruction's (An)+ / -(An) adjustments, which
+		// mmu030_page_fault() left in the registers. Only now: A7 has to be
+		// the stack pointer of the mode the instruction ran in. Before SR
+		// was restored it was still the supervisor's, so a user mode push
+		// that faulted lost 4 bytes from USP and the kernel's stack
+		// pointer moved by 4 instead.
+		mmu030fixupmod(regs.wb2_status, 1, -1);
+		mmu030fixupmod(regs.wb3_status, 1, -1);
+	}
 	if (pc & 1) {
 		exception3_read_prefetch(0x4E73, pc);
 		return;
