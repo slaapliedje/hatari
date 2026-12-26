@@ -249,6 +249,14 @@ jobs:
         and its RGB menu, video counter (T4) and ROM checksum tests pass when started
         with `--patch-tos off`), and the ASV debugging aids.
 
+        New in asv-2026-12-26:
+        - 68030 MMU: a page fault on a word that was only fetched ahead no
+          longer changes an address register. With prefetch emulation on, an
+          instruction such as `MOVE.L D1,-(SP)` whose prefetch touched a page
+          that was not in memory could move SP by 8 instead of 4, which showed
+          as rare, random crashes in systems that page (Unix, virtual memory).
+          The same fix is merged in WinUAE (pull request 776).
+
         New in asv-2026-12-25:
         - ATW800/2: the FPGA's T425 transputer has the START instruction
           (opr #1FF), which goes back to booting from a link without a reset.
