@@ -1850,17 +1850,13 @@ void mmu030_page_fault(uaecptr addr, bool read, int flags, uae_u32 fc)
 	} else {
 		// only used by data fault but word sounds nice
 		flags = MMU030_SSW_SIZE_W;
-		if (currprefs.cpu_compatible) {
-			if (!mmu_debugger) {
-				regs.wb2_status = mmu030fixupreg(0);
-				mmu030fixupmod(regs.wb2_status, 0, 0, 0);
-				regs.wb3_status = mmu030fixupreg(1);
-				mmu030fixupmod(regs.wb3_status, 0, 1, 0);
-			}
-			regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
-		} else {
-			regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
-		}
+		// The address registers are left alone. In prefetch mode this is
+		// reached first for a fetch ahead, whose fault fill_icache030()
+		// catches and drops: an adjustment made here stayed in the
+		// register, so an -(An) or (An)+ whose prefetch touched a page
+		// not yet resident counted twice. When the word turns out to be
+		// needed, the instruction restarts with its registers put back.
+		regs.mmu_ssw = MMU030_SSW_FB | MMU030_SSW_RB;
 	}
 	regs.mmu_ssw |= read ? MMU030_SSW_RW : 0;
 	regs.mmu_ssw |= flags;
