@@ -49,6 +49,13 @@
 #define INTSAVE_ST	0x80000040u
 #define INTSAVE_E	0x80000044u
 #define DEVICE_ID	2		/* what the FPGA's lddevid answers */
+/* Diagnostic S register flags. TESTSTS/TESTLDS transfer the full
+ * status word, including bit 0 as expected by the original RSPY
+ * integer datapath test. The reference interpreter drops bit 0.
+ * Error and halt-on-error are maintained separately. */
+#define S_ERROR_FLAG	0x80000000u
+#define S_HALT_FLAG	0x01000000u
+#define S_DIAG_MASK	(~(S_ERROR_FLAG | S_HALT_FLAG))
 
 /* Workspace slots below Wptr, in bytes */
 #define S_IPTR		(-4)
@@ -74,6 +81,18 @@ typedef struct
 	uint8_t replyN, replyPos;
 } link_t;
 
+typedef struct {
+    uint64_t bits, rawbits;
+    uint32_t wide, rawflags;
+    uint8_t rawvalid, initialized;
+} fp_value;
+typedef struct {
+    fp_value r[3], rem_result, rem_quotient, scratch[3], saved[3];
+    uint64_t diag_mantissa;
+    uint8_t diag_mantissa_valid, saved_error, saved_round, saved_diag_round;
+    uint8_t error,round,sqrt_pending,rem_steps, diagnostic_mode, diagnostic_round;
+} fp_state;
+
 typedef struct
 {
 	uint32_t A, B, C, O, I, W;	/* W: Wptr, word aligned */
@@ -82,6 +101,7 @@ typedef struct
 	int pri;			/* 0: high, 1: low */
 	uint8_t running;		/* a current process (else idle) */
 	uint8_t interrupted;		/* a low priority process is saved */
+	uint8_t highPreempt;	/* a real high-priority scheduling request */
 	uint8_t halted, reset, analyse;
 	uint8_t error, haltOnError, j0break;
 	uint8_t timersGo, timerOn[2];
@@ -97,16 +117,55 @@ typedef struct
 	uint64_t sliceStart;
 	uint32_t m2dRows, m2dDstStride, m2dSrcStride;
 	link_t link[T425_LINKS];
+	/* Quiescent-link TESTHARDCHAN diagnostic register stacks:
+	 * CountReg, PtrReg, DBuffReg. The byte-level transport has no
+	 * microarchitecture-level word buffers, so keep its state separate. */
+	uint32_t hardChan[2 * T425_LINKS][3];
+	uint32_t diagData, diagNextLow;
+	uint8_t diagTimeout, diagLowEnabled;
+	uint8_t diagWBit; /* T805 diagnostic descriptor bit 1, not part of aligned Wptr */
+	uint8_t model805; /* zero is the existing FPGA T425 */
+	fp_state fp, fp_interrupted;
+    uint32_t lastIP,lastOP,faultA;
+    uint8_t lastIns,lastValid,unsupported;
 } t425_t;
 
-static t425_t T;
-static uint8_t *Ram;
-static uint32_t RamSize;
-static uint8_t *Shm;
-static uint32_t ShmBase, ShmSize;
-static t425_bus_t Bus;
-static int CycPerUs = 25;
-static bool Trace;
+/* All mutable processor state belongs to one instance.  The root
+ * context preserves the original single-processor API.
+ * Callers select only on the emulator thread; never switch inside a bus
+ * callback or re-enter the core while an instruction is executing. */
+struct t425_context
+{
+	t425_t state;
+	uint8_t *ram, *shm;
+	uint32_t ram_size, shm_base, shm_size;
+	t425_bus_t bus;
+	int cycles_per_us;
+	bool trace_enabled;
+#ifdef T425_HISTORY
+	uint32_t watch;
+	struct { uint32_t I, A, B, C, W; uint8_t ins; } hist[4096];
+	unsigned hist_n;
+	bool dumped_word, dumped_byte;
+#endif
+};
+
+static t425_context_t Root = { .cycles_per_us = 25 };
+static t425_context_t *Active = &Root;
+#define T (Active->state)
+#define Ram (Active->ram)
+#define RamSize (Active->ram_size)
+#define Shm (Active->shm)
+#define ShmBase (Active->shm_base)
+#define ShmSize (Active->shm_size)
+#define Bus (Active->bus)
+#define CycPerUs (Active->cycles_per_us)
+#define Trace (Active->trace_enabled)
+#ifdef T425_HISTORY
+#define Watch (Active->watch)
+#define Hist (Active->hist)
+#define HistN (Active->hist_n)
+#endif
 #ifdef T425_HISTORY
 static void history_dump(void);
 #endif
@@ -160,11 +219,9 @@ static void wr32_slow(uint32_t a, uint32_t v)
 	else
 	{
 #ifdef T425_HISTORY
-		static bool dumped;
-
-		if (( a >> 28 ) != 4 && !dumped)
+		if (( a >> 28 ) != 4 && !Active->dumped_word)
 		{
-			dumped = true;
+			Active->dumped_word = true;
 			tlog("t425: write to %08x, nothing there\n", a);
 			history_dump();
 		}
@@ -175,7 +232,6 @@ static void wr32_slow(uint32_t a, uint32_t v)
 }
 
 #ifdef T425_HISTORY
-static uint32_t Watch;
 #define WATCH(a, v)	do { if (Watch && ( (a) & ~3u ) == Watch) tlog("t425: watch %08x <- %08x at %08x\n", (a), (v), T.I); } while (0)
 #else
 #define WATCH(a, v)
@@ -220,11 +276,9 @@ static inline void wr8(uint32_t a, uint8_t v)
 	else
 	{
 #ifdef T425_HISTORY
-		static bool dumped;
-
-		if (( a >> 28 ) != 4 && !dumped)
+		if (( a >> 28 ) != 4 && !Active->dumped_byte)
 		{
-			dumped = true;
+			Active->dumped_byte = true;
 			tlog("t425: byte write to %08x, nothing there\n", a);
 			history_dump();
 		}
@@ -270,6 +324,8 @@ static void schedule(uint32_t wdesc)
 	else
 		wr32(T.Bptr[p] + S_LINK, w);
 	T.Bptr[p] = w;
+	if (p == 0)
+		T.highPreempt = 1;
 }
 
 /* The current process stops; the main loop picks the next */
@@ -302,13 +358,14 @@ static void set_error(void)
 /* A high priority process is ready: the low priority one stops where it is */
 static void interrupt_low(void)
 {
-	wr32(INTSAVE_W, T.W | 1);
+	wr32(INTSAVE_W, T.W | 1 | (T.model805 ? T.diagWBit : 0));
 	wr32(INTSAVE_I, T.I);
 	wr32(INTSAVE_A, T.A);
 	wr32(INTSAVE_B, T.B);
 	wr32(INTSAVE_C, T.C);
 	wr32(INTSAVE_ST, status());
 	wr32(INTSAVE_E, T.E);
+	if(T.model805) { T.fp_interrupted=T.fp; }
 	T.interrupted = 1;
 	T.running = 0;
 }
@@ -317,13 +374,18 @@ static bool pick(void)
 {
 	int p;
 
+	/* No running low-priority process to interrupt here. */
+	T.highPreempt = 0;
+
 	if (T.Fptr[0] != NOTPROCESS)
 		p = 0;
 	else if (T.interrupted)
 	{
 		uint32_t st = rd32(INTSAVE_ST);
 
-		T.W = rd32(INTSAVE_W) & ~3u;
+		uint32_t desc = rd32(INTSAVE_W);
+		T.W = desc & ~3u;
+		T.diagWBit = T.model805 ? desc & 2u : 0;
 		T.I = rd32(INTSAVE_I);
 		T.A = rd32(INTSAVE_A);
 		T.B = rd32(INTSAVE_B);
@@ -331,6 +393,7 @@ static bool pick(void)
 		T.E = rd32(INTSAVE_E);
 		T.error = st & 1;
 		T.haltOnError = ( st >> 1 ) & 1;
+		if(T.model805) { T.fp=T.fp_interrupted; }
 		T.interrupted = 0;
 		T.pri = 1;
 		T.running = 1;
@@ -347,6 +410,7 @@ static bool pick(void)
 		return false;
 	}
 	T.W = T.Fptr[p];
+	T.diagWBit = 0;
 	if (T.W == T.Bptr[p])
 		T.Fptr[p] = NOTPROCESS;
 	else
@@ -449,6 +513,8 @@ static void clocks_advance(uint32_t us)
 {
 	if (!T.timersGo)
 		return;
+	if ((T.Clock[0] & 1023u) + (uint64_t)us >= 1024u)
+		T.diagTimeout = 1;
 	T.Clock[0] += us;
 	T.lowTick += us;
 	T.Clock[1] += T.lowTick / 64;
@@ -716,7 +782,12 @@ static void crc(int bits)
 
 static void bad(uint32_t op)
 {
-	tlog("t425: no instruction opr #%x at %08x: halted\n", op, T.I);
+	T.unsupported=1;
+    T.faultA=T.A;
+    if(T.model805)
+        tlog("T805: unsupported OPR #%x at %08x (A=%08x B=%08x C=%08x W=%08x); halted\n",op,T.lastIP,T.A,T.B,T.C,T.W);
+    else
+        tlog("t425: no instruction opr #%x at %08x: halted\n", op, T.I);
 #ifdef T425_HISTORY
 	history_dump();
 #endif
@@ -725,19 +796,424 @@ static void bad(uint32_t op)
 	T.haltW = T.W | T.pri;
 }
 
+/* T425C single-microinstruction diagnostic entries (OPR 0x800 | MPC).
+ * This is a functional implementation of the observed subset, not a
+ * gate-level model. Conditional target bits appear in S[30:29].
+ * An entry may leave O unchanged, so the instruction after it consumes O.
+ * Reference: T425C decoded microcode listing and differential boot probes.
+ */
+static bool diagnostic_microstep(uint32_t op)
+{
+	uint32_t a = T.A, b = T.B, c = T.C, d = T.D;
+	uint64_t x;
+	unsigned cond = 0;
+	uint32_t oldO = op;
+
+	switch (op)
+	{
+	case 0x9D4: /* constant zero into A */
+	case 0x9D2:
+		T.A = 0;
+		T.O = 0;
+		goto finish;
+	case 0x80E: /* copy A to data latch; constant one into A */
+		T.diagData = a;
+		T.A = 1;
+		cond = 1;
+		break;
+	/* A status-writing microstep exposes the written status bits.
+	 * The reference interpreter additionally exposes its branch-target
+	 * latch on some writes; the physical-chip RSPY checks expect only
+	 * the status write. Keep the existing stored condition bits. */
+	case 0x946:
+		T.S |= 2u;
+		goto status_written;
+	case 0x864:
+		T.S |= 4u;
+		goto status_written;
+	case 0x9A3:
+		T.S |= 16u;
+		goto status_written;
+	case 0x8FB:
+		T.S |= 32u;
+		goto status_written;
+	case 0xAAB:
+		T.S |= 64u;
+		goto status_written;
+	case 0x858:
+		T.S |= 128u;
+		T.O = 0;
+		return true;
+	case 0x85C:
+		T.S |= 0x0000ff00u;
+		goto status_written;
+	case 0x85D:
+		T.S |= 0x007f0000u;
+		goto status_written;
+	case 0x9D7: /* two's complement of B */
+		T.B = 0u - b;
+		cond = 2;
+		break;
+	case 0x9BE: /* shift left B, insert one */
+		T.B = (b << 1) | 1u;
+		cond = 3;
+		break;
+	case 0x967: /* logical right shift C, clear operand */
+		T.C = c >> 1;
+		T.O = 0;
+		goto finish;
+	case 0x953: /* right shift C:B, insert one in C */
+		T.B = (b >> 1) | (c << 31);
+		T.C = (c >> 1) | MINT;
+		cond = 1;
+		break;
+	case 0x83B: /* subtract setup: exchange A/B, move C to O */
+		T.A = b;
+		T.B = a;
+		T.C = 0;
+		T.O = c;
+		cond = 1;
+		goto finish;
+	case 0x9B7: /* unsigned multiply add/shift microstep */
+	case 0x89B: /* signed multiply add/shift microstep */
+		if (op == 0x9B7)
+			x = (uint64_t)c + a;
+		else
+			x = (uint64_t)((int64_t)(int32_t)c + (int64_t)(int32_t)a);
+		T.B = (b >> 1) | ((uint32_t)x << 31);
+		T.C = (uint32_t)(x >> 1);
+		T.D = d + 4;
+		cond = (T.D >= d) | ((b & 2) ? 2 : 0);
+		break;
+	case 0x96E: /* one add-with-carry microstep */
+		x = (uint64_t)a + b;
+		T.A = (uint32_t)x;
+		cond = (x >> 32) == 0;
+		break;
+	case 0x809: /* comparison setup, signed A - B */
+		T.E = a - b;
+		T.B = c;
+		cond = (int32_t)a >= (int32_t)b;
+		break;
+	case 0x841: /* shift-left setup */
+		T.E = a;
+		cond = 2 | (a != 0);
+		break;
+	case 0xA30: /* block move counter/decrement */
+		T.D = d - (b & 3u);
+		T.O = oldO + 4;
+		/* No outstanding two-read sequence in the byte-level model. */
+		cond = 2 | (T.O >= oldO);
+		goto finish;
+	case 0x931: /* word increment and logical right shift */
+		T.B = b >> 1;
+		T.D = d + 4;
+		cond = T.D >= d;
+		break;
+	case 0x9ED: /* nonrestoring division add step */
+	case 0x9EF: /* nonrestoring division subtract step */
+		x = ((uint64_t)c << 1) | (b >> 31);
+		x = op == 0x9ED ? x + a : x - a;
+		T.C = (uint32_t)x;
+		T.B = (b << 1) | (op == 0x9EF);
+		T.D = d + 4;
+		cond = (T.D >= d) | ((x & (UINT64_C(1) << 32)) == 0 ? 2 : 0);
+		break;
+	case 0x808: /* product setup */
+		T.D = a & MINT;
+		T.A = a >> 1;
+		cond = ((a & 1) ? 2 : 0) | (T.D != 0);
+		break;
+	case 0xAC5: /* signed multiplication setup */
+		T.D = 0u - 124;
+		cond = 1 | ((b & 1) ? 2 : 0);
+		break;
+	case 0x899: /* multiplier pair shift */
+		T.B = (b >> 1) | (c << 31);
+		T.C = (c >> 1) | (c & MINT);
+		T.D = d + 4;
+		cond = (T.D >= d) | ((b & 2) ? 2 : 0);
+		break;
+	case 0xA68: /* capture sign of B, copy A to O */
+		T.O = a;
+		cond = 1 | ((b & MINT) ? 2 : 0);
+		goto finish;
+	case 0x951: /* double-word left shift, O increment */
+		T.C = (c << 1) | (b >> 31);
+		T.B = b << 1;
+		T.O = oldO + 4;
+		cond = 1 | ((c & MINT) ? 2 : 0);
+		goto finish;
+	case 0x8C6: /* mark block move state */
+		T.S |= 8;
+		/* Status write takes precedence over branch-target latch. */
+		goto status_written;
+	case 0x83C: /* GAJW entry only: capture proposed descriptor */
+		T.diagData = a;
+		T.A = T.W;
+		cond = 1 | (T.pri ? 2 : 0);
+		break;
+	case 0x919:
+	case 0x91B: /* finish descriptor write at selected priority */
+		T.W = T.diagData & ~3u;
+		T.pri = (T.diagData + (op == 0x91B)) & 1u;
+		T.O = 0;
+		goto finish;
+	case 0x868: /* channel vs timer request selection */
+		T.D = 0u - 4;
+		/* Link requests are serviced synchronously; no pending
+		 * microarchitecture-level channel arbitration in this model. */
+		break;
+	case 0x8EA: /* load low-priority diagnostic timer compare latch */
+		T.diagNextLow = T.diagData;
+		T.diagLowEnabled = 1;
+		cond = 2;
+		break;
+	case 0x91A: /* clear low-priority diagnostic timer compare latch */
+		T.diagLowEnabled = 0;
+		T.diagData = rd32(TPTRLOC(1));
+		cond = 3;
+		break;
+	case 0x8AA: /* request selection, with workspace priority in O */
+		T.O = (uint32_t)T.pri;
+		cond = (unsigned)T.pri | (T.highPreempt ? 2 : 0);
+		goto finish;
+	case 0x8F6: /* reset timeslice timeout latch, inspect low run queue */
+		T.diagTimeout = 0;
+		cond = T.Fptr[1] != NOTPROCESS;
+		break;
+	case 0x99B: /* timeout latch branch */
+		cond = 1 | (T.diagTimeout ? 2 : 0);
+		break;
+	default:
+		return false;
+	}
+	T.O = oldO;
+	goto finish;
+status_written:
+	T.O = oldO;
+	return true;
+finish:
+	T.S = (T.S & ~0x60000000u) | ((uint32_t)cond << 29);
+	return true;
+}
+
+/* Measured T805 reference single-microinstruction entries. The
+ * numeric microaddresses are model-specific; never apply these to T425.
+ * Only the observed effects are modeled. Unknown entries still halt. */
+static bool diagnostic_microstep805(uint32_t op)
+{
+    unsigned cond = 0;
+    uint32_t a = T.A, b = T.B, c = T.C, d = T.D;
+    uint64_t sum;
+    T.O = op;
+    switch (op) {
+    /* T805 datapath and condition-latch entries. The same numeric
+     * addresses can have very different effects on the T425. */
+    case 0x931:
+    case 0x933:
+    case 0x95e: {
+        /* Raw diagnostic descriptor load. 0x933 adds one to the full
+         * 32-bit input, including carry into higher descriptor bits.
+         * Bit 1 is visible to the diagnostics but not to normal Wptr. */
+        uint32_t desc = op == 0x95e ? T.E : T.diagData + (op == 0x933);
+        T.W = desc & ~3u; T.pri = desc & 1u; T.diagWBit = desc & 2u;
+        if(op != 0x95e) T.O = 0;
+        break;
+    }
+    case 0x8d2:
+        T.O = (uint32_t)T.pri; cond = (unsigned)T.pri; break;
+    case 0x906:
+        T.diagData = T.W; break;
+    case 0x932:
+        T.diagTimeout=0;
+        cond = 1; break;
+    case 0x90e:
+        /* Quiescent T805 request branch: no pending request. */
+        break;
+    case 0x99b:
+        /* Physical T805 RSPY timer test expects the timeout branch after
+         * the timer wraps. The software reference lacks that transition. */
+        cond = 1 | (T.diagTimeout ? 2 : 0); break;
+    case 0x808:
+        T.D = a & MINT; T.A = a >> 1;
+        cond = ((a & 1) ? 2 : 0) | (T.D != 0); break;
+    case 0x809:
+        T.E = a - b; T.B = c;
+        cond = (int32_t)a >= (int32_t)b; break;
+    case 0x80e:
+        T.diagData = a; T.A = 1; break;
+    case 0x83b:
+        T.A = b; T.B = a; T.C = 0; T.O = c; break;
+    case 0x83c:
+        T.diagData = a; T.A = T.W;
+        cond = 1 | (T.pri ? 2 : 0); break;
+    case 0x841:
+        T.E = a; cond = 2 | (a != 0); break;
+    case 0x858:
+        T.S |= 128u; T.O = 0; break;
+    /* Direct status writes: RSPY expects the written S bits, not the
+     * extra branch bits returned by the reference interpreter. */
+    case 0x85c:
+        T.S |= 0x0000ff00u; break;
+    case 0x85d:
+        T.S |= 0x007f0000u; break;
+    case 0x862:
+        T.S |= 4; break;
+    case 0x865:
+        T.diagData = 0x80000003u; break;
+    case 0x868:
+        T.D = 0u - 4u; break;
+    case 0x8c2:
+        T.E = a + 1u; cond = 3; break;
+    case 0x8c5:
+    case 0x99d:
+        T.B = (b >> 1) | (c << 31);
+        T.C = (c >> 1) | (c & MINT);
+        T.D = d + 4;
+        cond = (T.D >= 4) | ((b & 2) ? 2 : 0); break;
+    case 0x8c7:
+        sum = (uint64_t)((int64_t)(int32_t)c + (int64_t)(int32_t)a);
+        T.B = (b >> 1) | ((uint32_t)sum << 31);
+        T.C = (uint32_t)(sum >> 1);
+        T.D = d + 4;
+        cond = (T.D >= 4) | ((b & 2) ? 2 : 0); break;
+    case 0x8c8:
+        T.D = d + 4; cond = T.D >= 4; break;
+    case 0x8df:
+        T.D = d + 4; cond = 3; break;
+    case 0x8e6:
+        T.S |= 8; break;
+    case 0x8fc:
+    case 0x93c:
+        /* Branch-target latch clears in the quiescent diagnostic path. */
+        break;
+    case 0x910:
+        T.B = c - 16u; break;
+    case 0x913:
+        T.S |= 32u; break;
+    case 0x91f:
+        T.diagData = MINT | 2u; cond = 1; break;
+    case 0x925:
+        T.B = c; T.diagData = T.W | T.pri | T.diagWBit; cond = 1; break;
+    case 0x926:
+        T.E = T.diagData; T.diagData = T.W; break;
+    case 0x927:
+        T.B = c; cond = 1; break;
+    case 0x939:
+        cond = b - MINT <= 0x20u; break;
+    case 0x93a:
+        T.B = c; T.O = 0; break;
+    case 0x949:
+        T.B = b >> 1; T.D = d + 4;
+        cond = T.D >= 4; break;
+    case 0x94a:
+        T.A = b; T.B = 2; T.O = 0; break;
+    case 0x94b:
+        T.B = (b >> 1) | MINT; T.D = d + 4;
+        cond = 2 | (T.D >= 4); break;
+    case 0x953:
+        T.A = a >> 1; T.B = b << 1; T.D = d + b;
+        cond = (a & 1) ? 2 : 0; break;
+    case 0x95a:
+        T.S |= 2; break;
+    case 0x965:
+        T.B = b << 1; T.C = (c << 1) | (b >> 31);
+        T.O = op + 4;
+        cond = 1 | ((c & MINT) ? 2 : 0); break;
+    case 0x967:
+        T.B = (b >> 1) | (c << 31);
+        T.C = (c >> 1) | MINT; cond = 2; break;
+    case 0x973:
+        T.C = c >> 1; T.O = 0; break;
+    case 0x976:
+        sum = (uint64_t)a + b; T.A = (uint32_t)sum;
+        cond = 2 | ((sum >> 32) == 0); break;
+    case 0x9a4:
+        T.A = b; T.B = a; T.C = 0x80; cond = 3; break;
+    case 0x9ae:
+        T.B = c - 16u; cond = 1; break;
+    case 0x9af:
+        T.S |= 16u; break;
+    case 0x9b6:
+    case 0x9de:
+    case 0x9e0:
+        T.A = 0; T.O = 0; break;
+    case 0x9ba:
+        T.diagData = T.W; T.O = 0; break;
+    case 0x9bb:
+        T.O = op - 1; cond = 3; break;
+    case 0x9bf:
+        sum = (uint64_t)c + a;
+        T.B = (b >> 1) | ((uint32_t)sum << 31);
+        T.C = (uint32_t)(sum >> 1); T.D = d + 4;
+        cond = (T.D >= 4) | ((b & 2) ? 2 : 0); break;
+    case 0x9c7:
+        T.A = 0u - a; cond = (b & MINT) ? 2 : 0; break;
+    case 0x9c9:
+    case 0x9cb:
+        sum = ((uint64_t)c << 1) | (b >> 31);
+        sum = op == 0x9c9 ? sum + a : sum - a;
+        T.C = (uint32_t)sum;
+        T.B = (b << 1) | (op == 0x9cb);
+        T.D = d + 4;
+        cond = (T.D >= 4) | ((sum & (UINT64_C(1) << 32)) == 0 ? 2 : 0);
+        break;
+    case 0x9ca:
+        T.B = (b << 1) | 1; cond = (T.diagData & MINT) != 0; break;
+    case 0x9e7:
+        T.A = 0; T.B = a; T.C = b; T.O = 0; break;
+    case 0x9e9:
+        T.B = 0u - b; break;
+    case 0xa38:
+        T.D = d - (b & 3u); T.O = op + 4;
+        cond = 1 | (((c & 3) <= (b & 3)) ? 2 : 0); break;
+    case 0xa3d:
+        T.S |= 64u; break;
+    case 0xa75:
+        T.D = T.diagData - c; T.diagData = T.W; cond = 2; break;
+    case 0xa77:
+        T.O = a; cond = 1 | ((b & MINT) ? 2 : 0); break;
+    case 0xa90:
+        cond = 3; break;
+    case 0xab0:
+        T.diagData = T.W; break;
+    case 0xacd:
+        T.C = T.diagData + b; T.diagData = T.W; cond = 2; break;
+    case 0xad0:
+        T.D = 0u - 124u; cond = 1 | ((b & 1) ? 2 : 0); break;
+    default:
+        T.O = 0;
+        return false;
+    }
+    T.S = (T.S & ~0x60000000u) | (cond << 29);
+    return true;
+}
+
+#include "t805_fpu.inc"
+
 static void operate(uint32_t op)
 {
 	uint32_t t, u;
 	uint64_t v;
 	int64_t s;
 
+	if(T.model805 && op>=0x80 && op<=0xac && op!=0x81 && fp_operate(op)) return;
+	if(T.model805 && op>=0x80 && op<=0xac && op!=0x81) { bad(op); return; }
+
 	switch (op)
 	{
+	case 0x800:	/* REV alias observed on the T425C reference emulator */
 	case 0x00:	/* rev */
 		t = T.A; T.A = T.B; T.B = t;
 		break;
 	case 0x01:	/* lb */
-		T.A = rd8(T.A);
+		if (T.model805 && T.A - MINT < RamSize)
+		{
+			T.diagData = rd32(T.A) >> ((T.A & 3) * 8);
+			T.A = T.diagData & 0xff;
+		}
+		else T.A = rd8(T.A);
 		T.cyc += 4;
 		break;
 	case 0x02:	/* bsub */
@@ -750,6 +1226,7 @@ static void operate(uint32_t op)
 		if (t == 1)
 		{
 			T.W = T.A & ~3u;
+			T.diagWBit = 0;
 			T.I = rd32(T.A);
 		}
 		else
@@ -840,7 +1317,11 @@ static void operate(uint32_t op)
 		T.Bptr[1] = T.A; pop();
 		break;
 	case 0x18:	/* sthf */
+		/* A raw queue-register write is not a scheduling request.
+		 * RSPY reads back arbitrary values using SAVEH before restoring. */
 		T.Fptr[0] = T.A; pop();
+		if (T.Fptr[0] == NOTPROCESS)
+			T.highPreempt = 0;
 		break;
 	case 0x19:	/* norm */
 		v = (uint64_t)T.B << 32 | T.A;
@@ -918,7 +1399,8 @@ static void operate(uint32_t op)
 		T.cyc += 1;
 		break;
 	case 0x23:	/* testlds */
-		push(T.S);
+		push((T.S & S_DIAG_MASK) | (T.error ? S_ERROR_FLAG : 0)
+		     | (T.haltOnError ? S_HALT_FLAG : 0));
 		break;
 	case 0x24:	/* testlde */
 		push(T.E);
@@ -927,7 +1409,11 @@ static void operate(uint32_t op)
 		push(T.D);
 		break;
 	case 0x26:	/* teststs */
-		T.S = T.A; pop();
+		T.S = T.A & S_DIAG_MASK;
+		T.error = (T.A & S_ERROR_FLAG) != 0;
+		T.haltOnError = (T.A & S_HALT_FLAG) != 0;
+		T.j0break = (T.A & 0x7f800000u) == 0x7f800000u;
+		pop();
 		break;
 	case 0x27:	/* testste */
 		T.E = T.A; pop();
@@ -962,6 +1448,29 @@ static void operate(uint32_t op)
 		T.B = T.C;
 		T.cyc += 38;
 		break;
+	case 0x2D:	/* testhardchan */
+	{
+		/* INMOS Instruction Set Appendix (1988), sections 3 and 6.
+		 * Eight independent 3-word pushdown stacks. RSPY uses the
+		 * low byte offsets; also accept the documented link addresses.
+		 * This models diagnostics, not active-transfer/Analyse state. */
+		uint32_t selector = T.A & ~MINT;
+		uint32_t *regs;
+		if (selector >= 8 * T425_LINKS || (selector & 3))
+		{
+			bad(op);
+			break;
+		}
+		regs = T.hardChan[selector / 4];
+		t = regs[2];
+		regs[2] = regs[1];
+		regs[1] = regs[0];
+		regs[0] = T.B;
+		T.A = t;
+		T.B = T.C;
+		T.cyc += 2;
+		break;
+	}
 	case 0x2E:	/* dist: A = offset, B = guard, C = time */
 		if (T.B && AFTER(T.Clock[T.pri], T.C) && rd32(T.W) == NONESELECTED)
 		{
@@ -1056,12 +1565,13 @@ static void operate(uint32_t op)
 		T.cyc += 3;
 		break;
 	case 0x3B:	/* sb */
+		if (T.model805) T.diagData = T.B;
 		wr8(T.A, T.B);
 		T.A = T.C;
 		T.cyc += 3;
 		break;
 	case 0x3C:	/* gajw */
-		t = T.W; T.W = T.A & ~3u; T.A = t;
+		t = T.W; T.W = T.A & ~3u; T.diagWBit = 0; T.A = t;
 		T.cyc += 1;
 		break;
 	case 0x3D:	/* savel */
@@ -1211,6 +1721,8 @@ static void operate(uint32_t op)
 		T.cyc += 37;
 		break;
 	case 0x54:	/* sttimer */
+		if ((T.Clock[0] & 512u) && !(T.A & 512u))
+			T.diagTimeout = 1;
 		T.Clock[0] = T.Clock[1] = T.A;
 		T.timersGo = 1;
 		pop();
@@ -1413,17 +1925,46 @@ static void operate(uint32_t op)
 		break;
 	case 0xB2:	/* clrj0break */
 		T.j0break = 0;
+		T.S &= ~0x7f800000u;
+		T.haltOnError = 0;
 		break;
 	case 0xB3:	/* setj0break */
 		T.j0break = 1;
+		T.S |= 0x7f800000u & S_DIAG_MASK;
+		T.haltOnError = 1;
 		break;
 	case 0xB4:	/* testj0break */
 		push(T.j0break);
 		T.cyc += 1;
 		break;
 	case 0x17C:	/* lddevid */
-		push(DEVICE_ID);
+		push(T.model805 ? 13 : DEVICE_ID);
 		break;
+	case 0x1E3: /* internal normalize B:C and word-count entry */
+	{
+		uint32_t a = T.A;
+		unsigned n = 0;
+		uint64_t pair = ((uint64_t)T.C << 32) | T.B;
+		/* The microcode scans until C's most significant bit is set.
+		 * An all-zero input has no terminating bit. Do not spin the host. */
+		if (!pair)
+		{
+			tlog("t425: OPR #1e3 cannot normalize a zero pair at %08x\n", T.I);
+			T.halted = 1;
+			break;
+		}
+		while (!(pair & (UINT64_C(1) << 63)))
+		{
+			pair <<= 1;
+			n++;
+		}
+		T.A = (uint32_t)pair;
+		T.B = (uint32_t)(pair >> 32);
+		T.C = (a + 4u * (n + 1u)) >> 2;
+		T.D = 0u - 4u;
+		T.cyc += n + 6;
+		break;
+	}
 	case 0x1FF:	/* start: software re-entry to link bootstrap */
 		/* INMOS Instruction Set Appendix, section 2: this is not an
 		 * external Reset. Do not clear RAM, link logic or the queues. */
@@ -1435,15 +1976,14 @@ static void operate(uint32_t op)
 		boot_poll();
 		break;
 	default:
-		bad(op);
+		if (!(T.model805 ? diagnostic_microstep805(op) : diagnostic_microstep(op)))
+			bad(op);
 		break;
 	}
 }
 
 #ifdef T425_HISTORY
 /* the last instructions, dumped when the processor halts */
-static struct { uint32_t I, A, B, C, W; uint8_t ins; } Hist[4096];
-static unsigned HistN;
 
 static void history_dump(void)
 {
@@ -1469,6 +2009,10 @@ static void step(void)
 {
 	uint8_t ins = rd8(T.I);
 	uint32_t op = T.O | ( ins & 15 );
+
+    if(T.model805) {
+        T.lastIP=T.I; T.lastOP=op; T.lastIns=ins; T.lastValid=1;
+    }
 
 	if (Trace)
 		trace(ins);
@@ -1505,6 +2049,7 @@ static void step(void)
 		return;
 	case 0x3:	/* ldnl */
 		T.A = rd32(T.A + op * 4);
+		if (T.model805) T.diagData = T.A;
 		T.cyc++;
 		break;
 	case 0x4:	/* ldc */
@@ -1518,6 +2063,7 @@ static void step(void)
 		return;
 	case 0x7:	/* ldl */
 		push(rd32(T.W + op * 4));
+		if (T.model805) T.diagData = T.A;
 		T.cyc++;
 		break;
 	case 0x8:	/* adc */
@@ -1535,6 +2081,7 @@ static void step(void)
 		wr32(T.W + 4, T.A);
 		wr32(T.W + 8, T.B);
 		wr32(T.W + 12, T.C);
+		if (T.model805) T.diagData = T.C;
 		T.A = T.I;
 		T.I += op;
 		T.cyc += 6;
@@ -1560,10 +2107,12 @@ static void step(void)
 		break;
 	case 0xD:	/* stl */
 		wr32(T.W + op * 4, T.A);
+		if (T.model805) T.diagData = T.A;
 		pop();
 		break;
 	case 0xE:	/* stnl */
 		wr32(T.A + op * 4, T.B);
+		if (T.model805) T.diagData = T.B;
 		T.A = T.C;
 		T.cyc++;
 		break;
@@ -1584,10 +2133,16 @@ static void reset_state(void)
 
 	T.running = 0;
 	T.interrupted = 0;
+	T.highPreempt = 0;
 	T.halted = 0;
 	T.error = 0;
 	T.haltOnError = 0;
 	T.j0break = 0;
+	T.diagTimeout = T.diagLowEnabled = T.diagWBit = 0;
+	T.diagData = T.diagNextLow = 0;
+	T.lastValid=T.unsupported=0;
+	memset(&T.fp,0,sizeof T.fp);
+	memset(&T.fp_interrupted,0,sizeof T.fp_interrupted);
 	T.timersGo = 0;
 	T.timerOn[0] = T.timerOn[1] = 1;
 	T.O = 0;
@@ -1647,6 +2202,7 @@ bool T425_Error(void)
 static void boot_start(void)
 {
 	T.W = ( T.bootAddr + 3 ) & ~3u;
+	T.diagWBit = 0;
 	T.I = MEMSTART;
 	T.pri = 1;
 	T.A = T.haltI;
@@ -1823,7 +2379,7 @@ uint64_t T425_Run(uint64_t cycles)
 			continue;
 		}
 		/* (never between a prefix and its instruction) */
-		if (T.pri == 1 && T.Fptr[0] != NOTPROCESS && !T.O)
+		if (T.pri == 1 && T.highPreempt && T.Fptr[0] != NOTPROCESS && !T.O)
 		{
 			interrupt_low();
 			continue;
@@ -1907,8 +2463,8 @@ void T425_Info(void (*print)(const char *line))
 	char buf[160];
 	int l, p;
 
-	snprintf(buf, sizeof(buf), "T425: %s%s%s%s, %llu cycles, clocks %08x/%08x%s\n",
-	         T.reset ? "in reset" : boot[T.boot], T.halted ? ", halted" : "",
+	snprintf(buf, sizeof(buf), "%s: %s%s%s%s, %llu cycles, clocks %08x/%08x%s\n",
+	         T.model805 ? "T805" : "T425", T.reset ? "in reset" : boot[T.boot], T.halted ? ", halted" : "",
 	         T.analyse ? ", analyse" : "", T.error ? ", error" : "",
 	         (unsigned long long)T.cyc, T.Clock[0], T.Clock[1],
 	         T.timersGo ? "" : " (stopped)");
@@ -1917,6 +2473,19 @@ void T425_Info(void (*print)(const char *line))
 	         T.running ? ( T.pri ? "low" : "high" ) : "idle",
 	         T.I, T.W, T.A, T.B, T.C, T.interrupted ? " (low interrupted)" : "");
 	print(buf);
+    if(T.model805 && T.lastValid) {
+        snprintf(buf,sizeof buf,"  last: IP=%08x byte=%02x operand=%08x%s\n",T.lastIP,T.lastIns,T.lastOP,T.unsupported?" (unsupported OPR)":"");
+        print(buf);
+        if(T.unsupported) {
+            snprintf(buf,sizeof buf,"  fault A=%08x%s\n",T.faultA,T.lastOP==0xab?" (FPENTRY selector)":"");
+            print(buf);
+        }
+        snprintf(buf,sizeof buf,"  FPU: error=%u rounding=%u FA=%c:%016llx FB=%c:%016llx FC=%c:%016llx\n",
+                 T.fp.error,T.fp.round,T.fp.r[0].wide?'D':'S',(unsigned long long)T.fp.r[0].bits,
+                 T.fp.r[1].wide?'D':'S',(unsigned long long)T.fp.r[1].bits,
+                 T.fp.r[2].wide?'D':'S',(unsigned long long)T.fp.r[2].bits);
+        print(buf);
+    }
 	for (p = 0; p < 2; p++)
 	{
 		snprintf(buf, sizeof(buf), "  %s: queue %08x-%08x timers %08x\n",
@@ -1934,4 +2503,81 @@ void T425_Info(void (*print)(const char *line))
 		         k->inBuf >= 0 ? " (a byte waits)" : "");
 		print(buf);
 	}
+}
+
+/* ---- independent contexts and byte transport ---- */
+
+t425_context_t *T425_SelectContext(t425_context_t *ctx)
+{
+	t425_context_t *previous = Active;
+	Active = ctx ? ctx : &Root;
+	return previous;
+}
+
+t425_context_t *T425_CreateContext(uint32_t ram_size, int cycles_per_us,
+                                  const t425_bus_t *bus)
+{
+	t425_context_t *ctx, *previous;
+	bool ok;
+
+	/* Link bootstrap and scheduler locations must fit in aligned RAM. */
+	if (ram_size < 4096 || (ram_size & 3))
+		return NULL;
+	ctx = calloc(1, sizeof(*ctx));
+	if (!ctx)
+		return NULL;
+	previous = T425_SelectContext(ctx);
+	ok = T425_Init(ram_size, cycles_per_us, bus);
+	T425_SelectContext(previous);
+	if (!ok)
+	{
+		free(ctx);
+		return NULL;
+	}
+	return ctx;
+}
+
+t425_context_t *T425_CreateT805Context(uint32_t ram_size,int cycles_per_us,
+                                        const t425_bus_t *bus)
+{
+    t425_context_t *ctx=T425_CreateContext(ram_size,cycles_per_us,bus);
+    if(ctx) ctx->state.model805=1;
+    return ctx;
+}
+
+void T425_DestroyContext(t425_context_t *ctx)
+{
+	t425_context_t *previous;
+	if (!ctx || ctx == &Root)
+		return;
+	previous = T425_SelectContext(ctx);
+	T425_UnInit();
+	T425_SelectContext(previous == ctx ? NULL : previous);
+	free(ctx);
+}
+
+bool T425_TransferByte(t425_context_t *src, int src_link,
+                       t425_context_t *dst, int dst_link)
+{
+	t425_context_t *previous;
+	uint8_t byte;
+	bool moved = false;
+
+	if (src_link < 0 || src_link >= T425_LINKS ||
+	    dst_link < 0 || dst_link >= T425_LINKS)
+		return false;
+	previous = T425_SelectContext(dst);
+	if (!T425_LinkCanWrite(dst_link))
+		goto done;
+	T425_SelectContext(src);
+	if (!T.reset && T425_LinkCanRead(src_link))
+	{
+		byte = T425_LinkRead(src_link);
+		T425_SelectContext(dst);
+		T425_LinkWrite(dst_link, byte);
+		moved = true;
+	}
+done:
+	T425_SelectContext(previous);
+	return moved;
 }

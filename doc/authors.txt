@@ -186,6 +186,10 @@ random order - and if someone is missing here, please remind us!):
 
 - Craig Carnell : Contributed patches to improve the libretro support.
 
+- Eric "ZFrenchy" Groslevin (ATAZINE) : the T805 transputer with its floating
+  point unit and the two TRAMs on the ATW800/2's C011 link, and the T425's
+  START instruction.
+
 See also "thanks.txt" for people who've helped Hatari development in
 other ways than code contributions.
 

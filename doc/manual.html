@@ -1069,6 +1069,10 @@ to reach. With &quot;et4000&quot; a Nova/ET4000 graphics card is emulated
 (ISA registers at A24 0xDC0000, 1 MB linear video memory at A24 0xC00000);
 once a Nova driver (or EmuTOS's built-in Nova support) initialises the card,
 the Hatari window shows the card output instead of the internal video.
+With &quot;atw800&quot; an ATW800/2 graphics and transputer card is emulated;
+with HATARI_ATW_TRAMS=2 in the environment its C011 link has two T805
+transputers with 2 MB each (experimental, not cycle-accurate; by Eric
+Groslevin).
 With &quot;mach64&quot; (TT only) a Nova/Mach64 is emulated: an ATI Mach64 GX
 with an ATI-68860 DAC, its ISA I/O space at 0xFE900000 and the first 1 MB of
 its ISA memory at 0xFE800000, as EmuTOS finds it (EmuTOS's Mach64 support

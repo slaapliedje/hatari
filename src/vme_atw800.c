@@ -10,7 +10,7 @@
   graphics + Transputer card for the Mega ST bus and the MegaSTE/TT VME
   bus. The graphics half ("Seurat") and the FPGA's own transputer, a
   T425 (t425.c), are emulated here; the physical C011 link of the "+T"
-  model answers "nothing connected". The register model
+  model supports an optional experimental two-slot transport (atw_trams.c). The register model
   follows the ATW800/2 Programmer's Manual V1.0a (memory map p.5, VTG and
   LUT pp.6-7 and 12-14, including its set_adr() / set_fpga() example
   sources) plus a register probe of a real 2MB card.
@@ -61,8 +61,8 @@
   0x00DFFA98 (MegaSTE) / 0xFEFFFAD8 (TT) / 0x000FFAD8 (Mega ST) and the
   physical C011 Transputer link of the "+T" model nearby. The CPLD
   version must answer: a driver may read it unguarded, and a bus error
-  there costs it two bombs. The C011
-  registers answer 0 = no Transputer.
+  there costs it two bombs. With no optional TRAMs the C011
+  registers still answer 0 = no Transputer.
 
   VTG control register (manual p.12-13, "-gfe dcba"):
     bit0 a = VTG enable          bit3 d = 0->1 transfers PLL registers
@@ -86,6 +86,7 @@ const char VmeAtw800_fileid[] = "Hatari vme_atw800.c";
 #include "screen.h"
 #include "statusbar.h"
 #include "t425.h"
+#include "atw_trams.h"
 #include "vme_atw800.h"
 
 /*
@@ -349,6 +350,7 @@ static void AtwT425Sync ( void )
 	n = d * ( ATW_T425_MHZ * 1000000ULL ) + AtwT425Frac;
 	AtwT425Frac = n % MachineClocks.CPU_Freq_Emul;
 	T425_Run ( n / MachineClocks.CPU_Freq_Emul );
+	ATWTRAM_Run ( d, MachineClocks.CPU_Freq_Emul );
 }
 
 void	ATW800_T425_InterruptHandler ( void )
@@ -423,6 +425,12 @@ void	ATW800_Init ( void )
 			Main_ErrorExit ( "Out of memory (ATW800/2 transputer)", NULL, 1 );
 		T425_SetTrace ( getenv ( "HATARI_T425_TRACE" ) != NULL );
 		bAtwT425 = true;
+		/* Explicit opt-in; no environment setting keeps the original
+		 * single T425 behavior and the C011 absent. */
+		ATWTRAM_SetLog ( AtwT425Log );
+		const char *trams = getenv ( "HATARI_ATW_TRAMS" );
+		if ( trams && strcmp ( trams, "2" ) == 0 && !ATWTRAM_SetCount ( 2 ) )
+			Main_ErrorExit ( "Out of memory (ATW800/2 TRAMs)", NULL, 1 );
 	}
 	AtwUpdateSize ();
 	bAtwPalDirty = true;
@@ -431,6 +439,7 @@ void	ATW800_Init ( void )
 
 void	ATW800_UnInit ( void )
 {
+	ATWTRAM_SetCount ( 0 );
 	if ( bAtwT425 )
 		T425_UnInit ();
 	bAtwT425 = false;
@@ -466,6 +475,7 @@ void	ATW800_Reset ( bool bCold )
 			T425_SetReset ( true );
 			T425_SetReset ( false );
 		}
+		ATWTRAM_ColdReset ();
 	}
 	/* CycInt_Reset() has just dropped the catch-up timer */
 	AtwT425Clock = Cycles_GetClockCounterImmediate ();
@@ -512,7 +522,16 @@ uint8_t	ATW800_ReadByte ( uint32_t offset )
 		/* CPLD version register (word): MegaSTE 0x98, TT / Mega ST 0xD8 */
 		if ( reg == 0x99 || reg == 0xD9 )
 			return ATW_CPLD_VERSION;
-		return 0;				/* C011: no data, not ready */
+		/* Decode the board's physical C011, separate from FPGA link.
+		 * MegaSTE DFFA80 = reg 80; TT/Mega ST FFFAC0 = reg C0.
+		 * Restrict to exact decoded base, never mirror other registers. */
+		int base = Config_IsMachineMegaSTE() ? 0x80 : 0xc0;
+		if ( reg >= base && reg < base + 0x18 )
+		{
+			AtwT425Sync ();
+			return ATWTRAM_Read ( reg - base );
+		}
+		return 0;
 	}
 	if ( offset >= ATW_LUT_OFF && offset < ATW_LUT_OFF + ATW_LUT_SIZE )
 	{
@@ -554,7 +573,14 @@ void	ATW800_WriteByte ( uint32_t offset, uint8_t val )
 	{
 		LOG_TRACE(TRACE_VME, "vme atw aux wr $%02x val=0x%02x pc=%x\n",
 		          (int)( offset & 0xFF ), val, M68000_GetPC());
-		return;					/* CPLD/C011 writes: accepted, ignored */
+		int reg = offset & 0xff;
+		int base = Config_IsMachineMegaSTE() ? 0x80 : 0xc0;
+		if ( reg >= base && reg < base + 0x18 )
+		{
+			AtwT425Sync ();
+			ATWTRAM_Write ( reg - base, val );
+		}
+		return;
 	}
 	if ( offset >= ATW_LUT_OFF && offset < ATW_LUT_OFF + ATW_LUT_SIZE )
 	{
@@ -841,6 +867,9 @@ void	ATW800_MemorySnapShot_Capture ( bool bSave )
 		MemorySnapShot_Store(ram, size);
 	}
 
+	if ( !ATWTRAM_Snapshot ( bSave, MemorySnapShot_Store ) )
+		Main_ErrorExit ( "Invalid or unavailable TRAM snapshot", NULL, 1 );
+
 	if ( !bSave )
 	{
 		AtwUpdateSize ();
@@ -871,5 +900,6 @@ void	ATW800_Info ( FILE *fp, uint32_t arg )
 		AtwT425Sync ();
 		AtwInfoFp = fp;
 		T425_Info ( AtwInfoLine );
+		ATWTRAM_Info ( fp );
 	}
 }

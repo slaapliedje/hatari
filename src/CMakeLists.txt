@@ -1,3 +1,7 @@
+# T805 guest rounding is dynamic; never optimize this file as fast-math.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(t425.c PROPERTIES COMPILE_OPTIONS "-frounding-math;-fno-fast-math")
+endif()
 
 # all C-sources from this directory except for:
 # - SOURCES_HMSA: sources "hatari" shares with "hmsa"
@@ -61,6 +65,7 @@ set(SOURCES
 	video_mach64.c
 	vme_atw800.c
 	t425.c
+	atw_trams.c
 	vme_nova.c
 	vme_lightning.c
 	usb_isp1160.c

@@ -572,7 +572,10 @@ instead of the internal video.  With "atw800" an ATW800/2 "Seurat" FPGA
 graphics card is emulated (video memory, RGB565 LUT, video timing
 generator and blitter at the top of the video memory window; see
 "\-\-vme\-base" and "\-\-vme\-vram"); its
-Transputer links answer "nothing connected".  With "mach64" (TT only) a
+FPGA's T425 transputer is emulated too, and the C011 link answers "nothing
+connected".  With HATARI_ATW_TRAMS=2 in the environment that link has two
+T805 transputers with 2 MB each (experimental, not cycle\-accurate; by Eric
+Groslevin).  With "mach64" (TT only) a
 Nova/Mach64 is emulated: an ATI Mach64 GX with an ATI-68860 DAC, its ISA
 I/O space at 0xFE900000 and the first 1 MB of its ISA memory at
 0xFE800000, as EmuTOS finds it (EmuTOS's Mach64 support needs a 2026

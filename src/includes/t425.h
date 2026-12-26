@@ -25,6 +25,26 @@ typedef struct
 	void (*log)(const char *msg);		/* NULL: quiet */
 } t425_bus_t;
 
+/* Optional independent processor instances. NULL selects the existing
+ * root. Each instance owns RAM, registers, timers and links. The caller
+ * must restore the preceding selection, and use this API on the single
+ * emulator thread outside callbacks. The root cannot be destroyed.
+ * The T805 variant has an experimental IEEE floating point core. */
+typedef struct t425_context t425_context_t;
+extern t425_context_t *T425_CreateContext(uint32_t ram_size, int cycles_per_us,
+                                        const t425_bus_t *bus);
+extern t425_context_t *T425_CreateT805Context(uint32_t ram_size, int cycles_per_us,
+                                            const t425_bus_t *bus);
+extern t425_context_t *T425_SelectContext(t425_context_t *ctx);
+extern void T425_DestroyContext(t425_context_t *ctx);
+
+/* Move one byte from src's output to dst's input only when both are
+ * ready. The caller supplies the link topology and scheduling; this
+ * does not assert a physical connection or impose a link bitrate.
+ * The original selection is restored even if nothing moves. */
+extern bool T425_TransferByte(t425_context_t *src, int src_link,
+                              t425_context_t *dst, int dst_link);
+
 /* ram_size: the memory from 0x80000000 (the 4 KB on chip included).
  * cycles_per_us: the processor cycles in a microsecond of its timers.
  * false when out of memory. */
