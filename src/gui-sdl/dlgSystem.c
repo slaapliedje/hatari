@@ -154,7 +154,8 @@ void DlgSystem_Main(void)
 	{
 		systemdlg[i].state &= ~SG_SELECTED;
 	}
-	systemdlg[DLGSYS_VMENONE + ConfigureParams.System.nVMEType].state |= SG_SELECTED;
+	if (ConfigureParams.System.nVMEType <= VME_TYPE_ATW800)	/* the cards with a button; the others keep their type */
+		systemdlg[DLGSYS_VMENONE + ConfigureParams.System.nVMEType].state |= SG_SELECTED;
 	snprintf(sVMEBase, sizeof(sVMEBase), "0x%06X", ConfigureParams.System.nVMEBase & 0xFFFFFF);
 	systemdlg[DLGSYS_VMEVRAM2].state &= ~SG_SELECTED;
 	systemdlg[DLGSYS_VMEVRAM4].state &= ~SG_SELECTED;

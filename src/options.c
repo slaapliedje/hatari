@@ -540,7 +540,7 @@ static const opt_t HatariOptions[] = {
 	{ OPT_DSP,       NULL, "--dsp",
 	  "<x>", "DSP emulation (x = none/dummy/emu, Falcon only)" },
 	{ OPT_VME,       NULL, "--vme",
-	  "<x>", "VME card emulation (x = none/trace/et4000/atw800/mach64, MegaSTE/TT only)" },
+	  "<x>", "VME card emulation (x = none/trace/et4000/atw800/mach64/crazydots, MegaSTE/TT only)" },
 	{ OPT_VMEBASE,   NULL, "--vme-base",
 	  "<addr>", "A24 base address of the VME card (ATW800/2 ADDR jumper: 0xA00000 closed, 0xC00000 open)" },
 	{ OPT_VMEVRAM,   NULL, "--vme-vram",
@@ -2322,6 +2322,7 @@ bool Opt_ParseParameters(int argc, const char * const argv[], int *exitval)
 				{"et4000", VME_TYPE_ET4000},
 				{"atw800", VME_TYPE_ATW800},
 				{"mach64", VME_TYPE_MACH64},
+				{"crazydots", VME_TYPE_CRAZYDOTS},
 			};
 			if (!Opt_SetKeyVal(arg, keyval, ARRAY_SIZE(keyval), &val))
 			{

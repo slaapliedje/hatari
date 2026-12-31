@@ -26,6 +26,7 @@ extern void ET4000_Render(void);
 extern uint8_t *ET4000_GetVram(uint32_t *pSize);
 extern void ET4000_SetSierraDac(bool on);
 extern void ET4000_SetDac8Bit(bool on);
+extern void ET4000_SetAttDac(bool on);
 extern const uint32_t *ET4000_GetHostPalette(void);
 extern void ET4000_GetDacEntry(int i, uint8_t rgb[3]);
 

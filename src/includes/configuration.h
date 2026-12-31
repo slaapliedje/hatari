@@ -418,7 +418,8 @@ typedef enum
   VME_TYPE_TRACE,                 /* RAM-backed VME windows, all accesses traced */
   VME_TYPE_ET4000,                /* Nova/ET4000 graphics card */
   VME_TYPE_ATW800,                /* ATW800/2 "Seurat" FPGA graphics card */
-  VME_TYPE_MACH64                 /* Nova/Mach64 (ATI Mach64 GX) graphics card, TT */
+  VME_TYPE_MACH64,                /* Nova/Mach64 (ATI Mach64 GX) graphics card, TT */
+  VME_TYPE_CRAZYDOTS              /* TKR Crazy Dots II (ET4000) graphics card */
 } VMETYPE;
 
 typedef enum

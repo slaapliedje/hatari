@@ -125,6 +125,9 @@ static uint8_t		Et4000UnsupportedLogged;
  * Mach64 can switch its DAC to 8 bits per gun (DAC_CNTL bit 8). */
 static bool		bEt4000SierraDac = true;
 static bool		bEt4000Dac8Bit;
+/* The Crazy Dots II's DAC is an AT&T 20C491: the same command register,
+ * where bit 1 also switches the palette to 8 bits per gun. */
+static bool		bEt4000AttDac;
 
 static void		ET4000_RecalcHostPalette ( void );
 
@@ -315,6 +318,8 @@ void	ET4000_IO_WriteByte ( uint16_t port, uint8_t val )
 			if ( val != 0xFF )
 			{
 				et4000.ramdac_ctrl = val;
+				if ( bEt4000AttDac )
+					ET4000_SetDac8Bit ( ( val & 2 ) != 0 );
 				switch ( ( val & 1 ) | ( ( val & 0xC0 ) >> 5 ) )
 				{
 				 case 0:	et4000.bpp = 8; break;
@@ -962,6 +967,11 @@ void	ET4000_SetSierraDac ( bool on )
 	bEt4000SierraDac = on;
 	if ( !on )
 		et4000.bpp = 8;
+}
+
+void	ET4000_SetAttDac ( bool on )
+{
+	bEt4000AttDac = on;
 }
 
 void	ET4000_SetDac8Bit ( bool on )

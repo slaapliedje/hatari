@@ -77,7 +77,22 @@ const char VmeNova_fileid[] = "Hatari vme_nova.c";
 #define VME_MACH_MEM_BASE	0x00800000
 #define VME_MACH_MEM_SIZE	0x00100000
 
+/* TKR Crazy Dots II, an ET4000 card made for the MegaSTE and TT: the ISA
+   I/O ports at A24 0xBF0000 + port (CPU 0xFEBF0000 on a TT), 1 MB of linear
+   video memory at A24 0xC00000.  NetBSD/atari's et4000 driver and EmuTOS's
+   bios/nova.c use these addresses.  A write to I/O offset 0 selects the
+   card's pixel clock (ICS1394); the emulation takes no timing from it. */
+#define VME_CDOTS_REG_BASE	0x00BF0000
+#define VME_CDOTS_REG_SIZE	0x00010000
+
 static uint8_t	*pVmeA24Ram;			/* RAM image of the A24 space (trace mode) */
+
+/* The two cards that are an ET4000 behind different address decoders */
+static bool VME_IsET4000 ( void )
+{
+	return ConfigureParams.System.nVMEType == VME_TYPE_ET4000
+	    || ConfigureParams.System.nVMEType == VME_TYPE_CRAZYDOTS;
+}
 static uint8_t	*pVmeA16Ram;			/* RAM image of the A16 space (trace mode) */
 
 static uint64_t	VmeReadCount;			/* access statistics for the 'info vme' command */
@@ -106,9 +121,10 @@ void	VME_Init ( void )
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_NONE )
 		return;				/* only the USB card: the rest of the bus stays bus-error */
 
-	if ( ConfigureParams.System.nVMEType == VME_TYPE_ET4000 )
+	if ( VME_IsET4000() )
 	{
 		ET4000_Init ();
+		ET4000_SetAttDac ( ConfigureParams.System.nVMEType == VME_TYPE_CRAZYDOTS );
 		return;
 	}
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_ATW800 )
@@ -167,8 +183,11 @@ void	VME_Reset ( bool bCold )
 	VmeWriteCount = 0;
 	Lightning_Reset ( bCold );
 
-	if ( ConfigureParams.System.nVMEType == VME_TYPE_ET4000 )
+	if ( VME_IsET4000() )
+	{
 		ET4000_Reset ( bCold );
+		ET4000_SetDac8Bit ( false );
+	}
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_ATW800 )
 		ATW800_Reset ( bCold );
 	if ( ConfigureParams.System.nVMEType == VME_TYPE_MACH64 )
@@ -233,6 +252,14 @@ static bool VME_ET4000_Decode ( uaecptr addr, uint32_t *pOffset, bool *pIsMem )
 	{
 		*pIsMem = true;
 		*pOffset = addr24 - VME_NOVA_MEM_BASE;
+		return true;
+	}
+	if ( ConfigureParams.System.nVMEType == VME_TYPE_CRAZYDOTS )
+	{
+		if ( addr24 < VME_CDOTS_REG_BASE || addr24 >= VME_CDOTS_REG_BASE + VME_CDOTS_REG_SIZE )
+			return false;
+		*pIsMem = false;
+		*pOffset = addr24 & 0xffff;
 		return true;
 	}
 	if ( addr24 >= VME_NOVA_REG_BASE && addr24 < VME_NOVA_REG_BASE + VME_NOVA_REG_SIZE )
@@ -607,6 +634,13 @@ void VME_Info ( FILE *fp, uint32_t arg )
 	 case VME_TYPE_ET4000:
 		fprintf(fp, "VME card emulation: Nova/ET4000 (regs at A24 0x%06x, mem at A24 0x%06x)\n",
 		        VME_NOVA_REG_BASE, VME_NOVA_MEM_BASE);
+		fprintf(fp, "VME accesses since reset: %llu reads, %llu writes\n",
+		        (unsigned long long)VmeReadCount, (unsigned long long)VmeWriteCount);
+		ET4000_Info ( fp, arg );
+		break;
+	 case VME_TYPE_CRAZYDOTS:
+		fprintf(fp, "VME card emulation: Crazy Dots II (regs at A24 0x%06x, mem at A24 0x%06x)\n",
+		        VME_CDOTS_REG_BASE, VME_NOVA_MEM_BASE);
 		fprintf(fp, "VME accesses since reset: %llu reads, %llu writes\n",
 		        (unsigned long long)VmeReadCount, (unsigned long long)VmeWriteCount);
 		ET4000_Info ( fp, arg );

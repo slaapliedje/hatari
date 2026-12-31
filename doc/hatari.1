@@ -559,7 +559,7 @@ Enable blitter emulation (ST only)
 Falcon DSP emulation (x = none, dummy or emu, Falcon only)
 .TP
 .B \-\-vme <x>
-VME expansion card emulation (x = none, trace, et4000, atw800 or mach64,
+VME expansion card emulation (x = none, trace, et4000, atw800, mach64 or crazydots,
 MegaSTE/TT only).  With "none" the VME bus address windows return bus errors as on
 a machine without a card.  With "trace" the windows are backed by RAM
 and every access can be logged with the "vme" trace flag (see
@@ -582,7 +582,10 @@ I/O space at 0xFE900000 and the first 1 MB of its ISA memory at
 build and "\-\-addr24 off").  VGA mode and the accelerator CRTC at 4,
 8, 15, 16, 24 and 32 bits per pixel are shown; the drawing engine,
 hardware cursor and video BIOS are not emulated.  "\-\-vme\-vram" sets
-its video memory.
+its video memory.  With "crazydots" a TKR Crazy Dots II is emulated: the
+same ET4000 as "et4000", with its ISA registers at A24 0xBF0000 and
+1 MB of linear video memory at A24 0xC00000 (0xFEBF0000 and 0xFEC00000
+on a TT).  Its clock chip is not emulated.
 .TP
 .B \-\-vme\-base <addr>
 A24 base address of the VME card: the ATW800/2's ADDR jumper setting,
